@@ -1,0 +1,75 @@
+[project]
+name = "jooya"
+version = "1.0.0"
+description = "Jooya (جویا) — Personal Job Agent in the Resana AI Talent Suite"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "jooya-agent",
+    "jooya-api",
+    "jooya-apply",
+    "jooya-browser",
+    "jooya-chat",
+    "py-common",
+]
+
+[tool.uv.workspace]
+members = [
+    "apps/api",
+    "apps/chat",
+    "apps/agent",
+    "apps/apply",
+    "apps/browser",
+    "packages/py-common",
+]
+
+[tool.uv.sources]
+jooya-agent = { workspace = true }
+jooya-api = { workspace = true }
+jooya-apply = { workspace = true }
+jooya-browser = { workspace = true }
+jooya-chat = { workspace = true }
+py-common = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "pytest-cov>=6.0.0",
+    "hypothesis>=6.120.0",
+    "httpx>=0.28.0",
+    "ruff>=0.8.0",
+    "mypy>=1.13.0",
+    "pyyaml>=6.0.0",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
+ignore = ["B008", "BLE001", "E501"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+pythonpath = [
+    "apps/api/src",
+    "apps/chat/src",
+    "apps/agent/src",
+    "apps/apply/src",
+    "apps/browser/src",
+    "packages/py-common/src",
+]
+testpaths = [
+    "tests/unit",
+    "tests/integration",
+    "tests/contract",
+    "prompts",
+]
+python_files = [
+    "test_*.py",
+    "*_test.py",
+    "eval.py",
+]
+
