@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jooya.resana.ai/contracts/events/jooya.report.sent.json",
+  "title": "jooya.report.sent",
+  "description": "The person was told that their weekly report is ready.",
+  "allOf": [
+    {
+      "$ref": "https://core.resana.ai/contracts/events/cloudevent.json"
+    }
+  ],
+  "properties": {
+    "type": {
+      "const": "jooya.report.sent"
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "report_id": {
+          "type": "string"
+        },
+        "user_id": {
+          "type": "string"
+        },
+        "period_start": {
+          "type": "string"
+        },
+        "period_end": {
+          "type": "string"
+        },
+        "funnel": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "postings_reviewed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "opportunities_found": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "applications_submitted": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "replies_received": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "interviews_scheduled": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "channel": {
+          "const": "core_inbox"
+        }
+      },
+      "required": [
+        "report_id",
+        "user_id",
+        "period_start",
+        "period_end",
+        "funnel",
+        "channel"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "specversion": "1.0",
+      "id": "evt_06H88QNK6XR3F5FWDC6K0HM0Q0",
+      "source": "jooya/jooya-api",
+      "type": "jooya.report.sent",
+      "subject": "report/1f0e6a52-9c1d-4a7e-8b57-0a4a5f3c2d11",
+      "time": "2026-12-23T08:30:00Z",
+      "datacontenttype": "application/json",
+      "data": {
+        "report_id": "1f0e6a52-9c1d-4a7e-8b57-0a4a5f3c2d11",
+        "user_id": "usr_06H887GB9SV23BNM927BEMXAXG",
+        "period_start": "2026-12-18",
+        "period_end": "2026-12-25",
+        "funnel": {
+          "postings_reviewed": 120,
+          "opportunities_found": 9,
+          "applications_submitted": 3,
+          "replies_received": 1,
+          "interviews_scheduled": 1
+        },
+        "channel": "core_inbox"
+      }
+    }
+  ]
+}

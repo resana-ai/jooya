@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jooya.resana.ai/contracts/events/jooya.match.found.json",
+  "title": "jooya.match.found",
+  "description": "A scheduled search or an alert found an opening that fits the person's criteria. Not sent for searches the person starts on the page.",
+  "allOf": [
+    {
+      "$ref": "https://core.resana.ai/contracts/events/cloudevent.json"
+    }
+  ],
+  "properties": {
+    "type": {
+      "const": "jooya.match.found"
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "opportunity_id": {
+          "type": "string"
+        },
+        "user_id": {
+          "type": "string"
+        },
+        "search_run_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The search that found it; null when an alert did."
+        }
+      },
+      "required": [
+        "opportunity_id",
+        "user_id",
+        "search_run_id"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "specversion": "1.0",
+      "id": "evt_06H88QNK6XR3F5FWDC6K0HM0Q0",
+      "source": "jooya/jooya-api",
+      "type": "jooya.match.found",
+      "subject": "opportunity/1f0e6a52-9c1d-4a7e-8b57-0a4a5f3c2d11",
+      "time": "2026-12-23T08:30:00Z",
+      "datacontenttype": "application/json",
+      "data": {
+        "opportunity_id": "1f0e6a52-9c1d-4a7e-8b57-0a4a5f3c2d11",
+        "user_id": "usr_06H887GB9SV23BNM927BEMXAXG",
+        "search_run_id": "7d5a0c8e-2f41-4c5e-9a1b-3e6f7a8b9c0d"
+      }
+    }
+  ]
+}
