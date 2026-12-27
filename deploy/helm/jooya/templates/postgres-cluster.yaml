@@ -1,0 +1,44 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ include "jooya.fullname" . }}-pg
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2" # before the migration, which needs it
+  labels:
+    {{- include "jooya.labels" . | nindent 4 }}
+spec:
+  instances: {{ .Values.postgres.instances | default 3 }}
+  imageName: ghcr.io/cloudnative-pg/postgresql:18
+  postgresql:
+    parameters:
+      # API 10 and chat 8 replicas with 10 connections each, and the workers
+      max_connections: "300"
+  storage:
+    size: {{ .Values.postgres.storage | default "50Gi" }}
+  bootstrap:
+    initdb:
+      database: jooya
+      owner: jooya
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: {{ .Values.postgres.backups.objectStore }}
+  monitoring:
+    enablePodMonitor: true
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Pooler
+metadata:
+  name: {{ include "jooya.fullname" . }}-pg-pooler
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2" # the migration connects through it
+  labels:
+    {{- include "jooya.labels" . | nindent 4 }}
+spec:
+  cluster:
+    name: {{ include "jooya.fullname" . }}-pg
+  instances: 2
+  type: rw
+  pgbouncer:
+    poolMode: transaction
