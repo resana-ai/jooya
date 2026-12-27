@@ -1,0 +1,21 @@
+{{- range $compName, $comp := .Values.components }}
+{{- if and $comp.enabled $comp.metrics }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "jooya.fullname" $ }}-{{ $compName }}
+  labels:
+    {{- include "jooya.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $compName }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "jooya.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $compName }}
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+{{- end }}
+{{- end }}

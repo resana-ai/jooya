@@ -1,0 +1,22 @@
+{{- range $compName, $comp := .Values.components }}
+{{- if and $comp.enabled $comp.port }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "jooya.fullname" $ }}-{{ $compName }}
+  labels:
+    {{- include "jooya.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $compName }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: {{ $comp.port }}
+      targetPort: http
+      protocol: TCP
+  selector:
+    {{- include "jooya.selectorLabels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $compName }}
+{{- end }}
+{{- end }}
