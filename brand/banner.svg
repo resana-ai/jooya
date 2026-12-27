@@ -1,0 +1,216 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="Jooya Banner">
+  <defs>
+    <!-- Background Gradient -->
+    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0E1628"/>
+      <stop offset="50%" stop-color="#0B1020"/>
+      <stop offset="100%" stop-color="#060912"/>
+    </linearGradient>
+
+    <!-- Resana Signature Spectrum: Copper -> Red Copper -> Violet -> Sky Blue -->
+    <linearGradient id="brand-flow" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FF9A4D"/>
+      <stop offset="34%" stop-color="#FF5C47"/>
+      <stop offset="68%" stop-color="#8B5CF6"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+
+    <!-- Jooya Mark Specific Spectrum -->
+    <linearGradient id="mjooya-banner" x1="18" y1="50" x2="82" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0.000" stop-color="#FF9A4D"/>
+      <stop offset="0.333" stop-color="#FF5C47"/>
+      <stop offset="0.667" stop-color="#8B5CF6"/>
+      <stop offset="1.000" stop-color="#38BDF8"/>
+    </linearGradient>
+
+    <!-- Border Gradient -->
+    <linearGradient id="border-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FF9A4D" stop-opacity="0.45"/>
+      <stop offset="50%" stop-color="#8B5CF6" stop-opacity="0.25"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.45"/>
+    </linearGradient>
+
+    <!-- Ambient Glow Radials -->
+    <radialGradient id="glow-copper" cx="20%" cy="30%" r="60%">
+      <stop offset="0%" stop-color="#FF9A4D" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#FF9A4D" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="glow-cyan" cx="85%" cy="75%" r="65%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="glow-violet" cx="50%" cy="40%" r="50%">
+      <stop offset="0%" stop-color="#8B5CF6" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#8B5CF6" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Drop Shadow for Icon Container -->
+    <filter id="icon-shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000000" flood-opacity="0.6"/>
+      <feDropShadow dx="0" dy="2" stdDeviation="6" flood-color="#FF9A4D" flood-opacity="0.25"/>
+    </filter>
+
+    <!-- Subtle Tech Grid Pattern -->
+    <pattern id="tech-grid" width="30" height="30" patternUnits="userSpaceOnUse">
+      <path d="M 30 0 L 0 0 0 30" fill="none" stroke="#FFFFFF" stroke-opacity="0.03" stroke-width="1"/>
+      <circle cx="0" cy="0" r="1" fill="#38BDF8" fill-opacity="0.15"/>
+    </pattern>
+
+    <!-- Clip Path for rounded corners -->
+    <clipPath id="banner-clip">
+      <rect width="1200" height="300" rx="16"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#banner-clip)">
+    <!-- Base Dark Background -->
+    <rect width="1200" height="300" fill="url(#bg-grad)"/>
+
+    <!-- Subtle Technical Background Grid -->
+    <rect width="1200" height="300" fill="url(#tech-grid)"/>
+
+    <!-- Ambient Glow Highlights -->
+    <rect width="1200" height="300" fill="url(#glow-copper)"/>
+    <rect width="1200" height="300" fill="url(#glow-cyan)"/>
+    <rect width="1200" height="300" fill="url(#glow-violet)"/>
+
+    <!-- Decorative Agent Search & Trajectory Geometry -->
+    <g opacity="0.4">
+      <!-- Search wave trajectories -->
+      <path d="M-40,210 C220,250 420,130 720,210 C920,260 1100,180 1240,220" fill="none" stroke="url(#brand-flow)" stroke-width="1.5" stroke-dasharray="4 8"/>
+      <path d="M-40,230 C260,280 460,160 760,230 C960,280 1140,210 1240,240" fill="none" stroke="#38BDF8" stroke-width="1" stroke-opacity="0.4"/>
+      <path d="M120,-30 C320,70 600,20 800,80 C1000,140 1120,50 1240,70" fill="none" stroke="#FF9A4D" stroke-width="1" stroke-opacity="0.25"/>
+
+      <!-- Search Radar concentric rings -->
+      <circle cx="1020" cy="150" r="110" fill="none" stroke="#38BDF8" stroke-opacity="0.08" stroke-width="1"/>
+      <circle cx="1020" cy="150" r="75" fill="none" stroke="#8B5CF6" stroke-opacity="0.12" stroke-width="1" stroke-dasharray="3 6"/>
+      <circle cx="1020" cy="150" r="40" fill="none" stroke="#FF9A4D" stroke-opacity="0.15" stroke-width="1"/>
+
+      <!-- Telemetry Nodes -->
+      <circle cx="800" cy="80" r="3.5" fill="#FF9A4D" opacity="0.7"/>
+      <circle cx="720" cy="210" r="3.5" fill="#38BDF8" opacity="0.7"/>
+      <circle cx="420" cy="130" r="3.5" fill="#8B5CF6" opacity="0.7"/>
+    </g>
+
+    <!-- RIGHT SECTION: Decorative Autonomous Agent Control Card Schematic -->
+    <g transform="translate(900, 36)" opacity="0.5">
+      <!-- Outer Card Frame -->
+      <rect x="0" y="0" width="240" height="228" rx="14" fill="#0E172E" fill-opacity="0.6" stroke="url(#border-grad)" stroke-width="1.5"/>
+      <!-- Header bar inside card -->
+      <rect x="16" y="16" width="38" height="38" rx="19" fill="#131C35" stroke="url(#brand-flow)" stroke-width="1.5"/>
+      <circle cx="35" cy="35" r="5" fill="#FF9A4D"/>
+      <rect x="64" y="22" width="90" height="8" rx="4" fill="#F4F2EC" fill-opacity="0.8"/>
+      <rect x="64" y="36" width="60" height="6" rx="3" fill="#38BDF8" fill-opacity="0.6"/>
+
+      <!-- Live Match Score Gauge -->
+      <rect x="16" y="68" width="208" height="34" rx="8" fill="#0B1020" stroke="#38BDF8" stroke-opacity="0.25" stroke-width="1"/>
+      <text x="28" y="89" fill="#38BDF8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="700">MATCH SCORE: 94%</text>
+      <circle cx="198" cy="85" r="4" fill="#34D399"/>
+
+      <!-- Daily Hunt & Pipeline Stats -->
+      <rect x="16" y="112" width="98" height="42" rx="8" fill="#131C35" stroke="#FF9A4D" stroke-opacity="0.2" stroke-width="1"/>
+      <text x="26" y="129" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9" font-weight="600">DAILY CAP</text>
+      <text x="26" y="146" fill="#FF9A4D" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="800">5 / 5 Fresh</text>
+
+      <rect x="126" y="112" width="98" height="42" rx="8" fill="#131C35" stroke="#8B5CF6" stroke-opacity="0.2" stroke-width="1"/>
+      <text x="136" y="129" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9" font-weight="600">VETO WINDOW</text>
+      <text x="136" y="146" fill="#8B5CF6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="800">2h Active</text>
+
+      <!-- Fact Lock Security Status -->
+      <rect x="16" y="166" width="208" height="44" rx="8" fill="#111B30" stroke="#34D399" stroke-opacity="0.3" stroke-width="1"/>
+      <circle cx="34" cy="188" r="4" fill="#34D399"/>
+      <text x="46" y="184" fill="#F4F2EC" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10.5" font-weight="700">Fact-Locked Provenance</text>
+      <text x="46" y="199" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9" font-weight="500">Zero Hallucination Guaranteed</text>
+    </g>
+
+    <!-- LEFT SECTION: Jooya Official Icon Badge Container -->
+    <g transform="translate(68, 50)" filter="url(#icon-shadow)">
+      <!-- Squircle Container for Icon -->
+      <rect x="0" y="0" width="200" height="200" rx="38" fill="#11172E" stroke="url(#border-grad)" stroke-width="1.5"/>
+      <circle cx="100" cy="100" r="72" fill="url(#glow-copper)" opacity="0.45"/>
+
+      <!-- Official Jooya Mark (Gleam of eye + Lens + Handle) -->
+      <g transform="translate(48, 48) scale(1.37)">
+        <!-- Spark of the Eye (Candidate Side - Warm Copper) -->
+        <circle cx="36" cy="35" r="6.5" fill="#FF9A4D"/>
+
+        <!-- Magnifying Lens Rim (Resana Spectrum Gradient) -->
+        <path d="M49.84 60.79 A20 20 0 1 1 61.79 48.84"
+              fill="none"
+              stroke="url(#mjooya-banner)"
+              stroke-width="13.0"
+              stroke-linecap="round"
+              stroke-linejoin="round"/>
+
+        <!-- Handle (Employer / Opportunity Connection - Sky Blue) -->
+        <path d="M67 66 L82 81"
+              fill="none"
+              stroke="#38BDF8"
+              stroke-width="13.0"
+              stroke-linecap="round"
+              stroke-linejoin="round"/>
+      </g>
+    </g>
+
+    <!-- MAIN BRAND TEXT & IDENTITY -->
+    <g transform="translate(310, 48)">
+      <!-- Top Ecosystem Badge -->
+      <g transform="translate(0, 16)">
+        <rect x="0" y="0" width="248" height="26" rx="13" fill="#141F38" stroke="url(#border-grad)" stroke-width="1"/>
+        <!-- Resana Copper Dot Indicator -->
+        <circle cx="14" cy="13" r="4.5" fill="#FF9A4D"/>
+        <text x="26" y="17" fill="#38BDF8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing="1.5">RESANA TALENT PLATFORM</text>
+      </g>
+
+      <!-- Main Product Name: Jooya + Persian Logotype "جویا" -->
+      <g transform="translate(0, 88)">
+        <text x="0" y="0" fill="#F4F2EC" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="56" font-weight="900" letter-spacing="-0.5">Jooya</text>
+        <circle cx="172" cy="-14" r="3.5" fill="#FF5C47"/>
+        <text x="190" y="-3" fill="#8B5CF6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="36" font-weight="700">جویا</text>
+      </g>
+
+      <!-- Subtitle / Tagline -->
+      <g transform="translate(0, 126)">
+        <text x="0" y="0" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="18" font-weight="500" letter-spacing="0.2">
+          Personal Job Agent &amp; Automated Career Navigator
+        </text>
+      </g>
+
+      <!-- Feature Pill Badges -->
+      <g transform="translate(0, 154)">
+        <!-- Badge 1: Autonomous Hunt -->
+        <g transform="translate(0, 0)">
+          <rect x="0" y="0" width="154" height="28" rx="14" fill="#131C35" stroke="#FF9A4D" stroke-opacity="0.35" stroke-width="1"/>
+          <circle cx="14" cy="14" r="3.5" fill="#FF9A4D"/>
+          <text x="26" y="18" fill="#F1F5F9" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5" font-weight="600">Autonomous Hunt</text>
+        </g>
+
+        <!-- Badge 2: Fact-Locked Apply -->
+        <g transform="translate(164, 0)">
+          <rect x="0" y="0" width="150" height="28" rx="14" fill="#131C35" stroke="#8B5CF6" stroke-opacity="0.35" stroke-width="1"/>
+          <circle cx="14" cy="14" r="3.5" fill="#8B5CF6"/>
+          <text x="26" y="18" fill="#F1F5F9" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5" font-weight="600">Fact-Locked Apply</text>
+        </g>
+
+        <!-- Badge 3: Multichannel -->
+        <g transform="translate(324, 0)">
+          <rect x="0" y="0" width="168" height="28" rx="14" fill="#131C35" stroke="#38BDF8" stroke-opacity="0.35" stroke-width="1"/>
+          <circle cx="14" cy="14" r="3.5" fill="#38BDF8"/>
+          <text x="26" y="18" fill="#F1F5F9" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5" font-weight="600">Telegram · Bale · Web</text>
+        </g>
+
+        <!-- Badge 4: MCP -->
+        <g transform="translate(502, 0)">
+          <rect x="0" y="0" width="146" height="28" rx="14" fill="#131C35" stroke="#34D399" stroke-opacity="0.3" stroke-width="1"/>
+          <circle cx="14" cy="14" r="3.5" fill="#34D399"/>
+          <text x="26" y="18" fill="#F1F5F9" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5" font-weight="600">MCP Server</text>
+        </g>
+      </g>
+    </g>
+
+    <!-- Outer Frame Stroke -->
+    <rect x="0.75" y="0.75" width="1198.5" height="298.5" rx="15.25" fill="none" stroke="url(#border-grad)" stroke-width="1.5"/>
+  </g>
+</svg>
