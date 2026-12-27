@@ -1,0 +1,306 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Values Schema for Jooya",
+  "type": "object",
+  "required": [
+    "image",
+    "host",
+    "gateway",
+    "components",
+    "secrets",
+    "postgres"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "image": {
+      "type": "object",
+      "required": [
+        "registry",
+        "repository"
+      ],
+      "properties": {
+        "registry": {
+          "type": "string"
+        },
+        "repository": {
+          "type": "string"
+        },
+        "requireDigests": {
+          "type": "boolean"
+        },
+        "digests": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          }
+        },
+        "tag": {
+          "type": "string",
+          "pattern": "^$|^[0-9]+\\.[0-9]+\\.[0-9]+"
+        }
+      }
+    },
+    "host": {
+      "type": "string",
+      "pattern": "^jooya\\.resana\\.ai$"
+    },
+    "killSwitch": {
+      "type": "string",
+      "enum": [
+        "0",
+        "1"
+      ]
+    },
+    "core": {
+      "type": "object",
+      "required": [
+        "issuer",
+        "jwksUrl",
+        "apiUrl"
+      ],
+      "properties": {
+        "issuer": {
+          "type": "string"
+        },
+        "jwksUrl": {
+          "type": "string"
+        },
+        "apiUrl": {
+          "type": "string"
+        }
+      }
+    },
+    "gateway": {
+      "type": "object",
+      "required": [
+        "name",
+        "namespace"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "namespace": {
+          "type": "string"
+        }
+      }
+    },
+    "components": {
+      "type": "object",
+      "required": [
+        "api",
+        "web"
+      ],
+      "properties": {
+        "api": {
+          "$ref": "#/definitions/component"
+        },
+        "web": {
+          "$ref": "#/definitions/component"
+        },
+        "chat": {
+          "$ref": "#/definitions/component"
+        },
+        "agent": {
+          "$ref": "#/definitions/component"
+        },
+        "apply": {
+          "$ref": "#/definitions/component"
+        },
+        "browser": {
+          "$ref": "#/definitions/component"
+        }
+      }
+    },
+    "cronJobs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "schedule",
+          "command"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "schedule": {
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "concurrencyPolicy": {
+            "type": "string",
+            "enum": [
+              "Forbid",
+              "Allow",
+              "Replace"
+            ]
+          },
+          "successfulJobsHistoryLimit": {
+            "type": "integer"
+          },
+          "failedJobsHistoryLimit": {
+            "type": "integer"
+          },
+          "backoffLimit": {
+            "type": "integer"
+          },
+          "command": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "secrets": {
+      "type": "object",
+      "required": [
+        "store",
+        "path"
+      ],
+      "properties": {
+        "store": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      }
+    },
+    "postgres": {
+      "type": "object",
+      "required": [
+        "instances",
+        "storage",
+        "backups"
+      ],
+      "properties": {
+        "instances": {
+          "type": "integer"
+        },
+        "storage": {
+          "type": "string"
+        },
+        "backups": {
+          "type": "object",
+          "required": [
+            "objectStore",
+            "retention"
+          ],
+          "properties": {
+            "objectStore": {
+              "type": "string"
+            },
+            "retention": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "description": "Settings of size and speed; each becomes an environment variable",
+      "additionalProperties": {
+        "type": [
+          "integer",
+          "string"
+        ]
+      }
+    }
+  },
+  "definitions": {
+    "component": {
+      "type": "object",
+      "required": [
+        "enabled",
+        "resources"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "port": {
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        },
+        "replicas": {
+          "type": "integer"
+        },
+        "resources": {
+          "type": "object",
+          "required": [
+            "requests"
+          ],
+          "properties": {
+            "requests": {
+              "type": "object",
+              "required": [
+                "cpu",
+                "memory"
+              ],
+              "properties": {
+                "cpu": {
+                  "type": "string"
+                },
+                "memory": {
+                  "type": "string"
+                }
+              }
+            },
+            "limits": {
+              "type": "object",
+              "properties": {
+                "cpu": {
+                  "type": "string"
+                },
+                "memory": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "autoscaling": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "minReplicas": {
+              "type": "integer"
+            },
+            "maxReplicas": {
+              "type": "integer"
+            },
+            "targetCPUUtilizationPercentage": {
+              "type": "integer"
+            }
+          }
+        },
+        "probes": {
+          "type": "object",
+          "properties": {
+            "liveness": {
+              "type": "string"
+            },
+            "readiness": {
+              "type": "string"
+            },
+            "startup": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}
