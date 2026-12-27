@@ -1,0 +1,178 @@
+image:
+  registry: ghcr.io
+  repository: resana-ai/jooya
+  tag: ""
+  # Repository leaf to registry digest. Components that run api share its pin.
+  digests: {}
+  requireDigests: false
+
+host: jooya.resana.ai
+gateway:
+  name: public
+  namespace: envoy-gateway-system
+
+# "1" stops every outgoing application of every person.
+killSwitch: "0"
+
+# Connections: (pool + overflow) x workers x replicas of every component must stay below the database's limit.
+# The hourly limits are per person.
+limits:
+  DB_POOL_SIZE: 5
+  DB_MAX_OVERFLOW: 5
+  WEB_CONCURRENCY: 1
+  JOOYA_SEARCH_PER_HOUR: 30
+  JOOYA_AI_PER_HOUR: 60
+  JOOYA_PAGE_PER_HOUR: 40
+  JOOYA_SEARCHES_AT_ONCE: 8
+
+core:
+  issuer: https://core.resana.ai
+  jwksUrl: http://core-api.core.svc:8000/.well-known/jwks.json
+  apiUrl: http://core-api.core.svc:8000
+
+components:
+  api:
+    enabled: true
+    port: 9340
+    metrics: true # /metrics inside the cluster only: no public route leads there
+    replicas: 2
+    resources:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+      limits:
+        memory: 1Gi
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 10
+      targetCPUUtilizationPercentage: 80
+    probes:
+      liveness: /livez
+      readiness: /readyz
+      startup: /livez
+  web:
+    enabled: true
+    port: 3000
+    path: /
+    replicas: 2
+    resources:
+      requests:
+        cpu: 200m
+        memory: 256Mi
+      limits:
+        memory: 512Mi
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 8
+      targetCPUUtilizationPercentage: 80
+    probes:
+      liveness: /api/healthz
+      readiness: /api/healthz
+      startup: /api/healthz
+  chat:
+    enabled: true
+    port: 9341
+    replicas: 2
+    resources:
+      requests:
+        cpu: 200m
+        memory: 256Mi
+      limits:
+        memory: 512Mi
+    probes:
+      liveness: /livez
+      readiness: /readyz
+      startup: /livez
+  # The CronJobs below do this work here; the worker is for compose. Never run both.
+  agent:
+    enabled: false
+    replicas: 1
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        memory: 1Gi
+  apply:
+    enabled: true
+    replicas: 1
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        memory: 1Gi
+  relay:
+    enabled: true
+    image: api
+    command: ["python", "-m", "jooya_api.events.relay"]
+    replicas: 1
+    resources:
+      requests:
+        cpu: 50m
+        memory: 256Mi
+      limits:
+        memory: 512Mi
+  consumer:
+    enabled: true
+    image: api
+    command: ["python", "-m", "jooya_api.events.consumer"]
+    replicas: 1
+    resources:
+      requests:
+        cpu: 50m
+        memory: 256Mi
+      limits:
+        memory: 512Mi
+  # Form automation does not exist yet; the process says so and ends.
+  browser:
+    enabled: false
+    replicas: 1
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        memory: 2Gi
+
+cronJobs:
+  # every search has its own hour and days; this only looks which ones are due
+  - name: daily-hunt
+    schedule: "5 * * * *"
+    timeZone: "Asia/Tehran"
+    concurrencyPolicy: Forbid
+    successfulJobsHistoryLimit: 3
+    failedJobsHistoryLimit: 5
+    backoffLimit: 2
+    command: ["python", "-m", "jooya_agent.hunt.daily_hunt"]
+  - name: veto-release
+    schedule: "*/5 * * * *"
+    timeZone: "Asia/Tehran"
+    concurrencyPolicy: Forbid
+    successfulJobsHistoryLimit: 3
+    failedJobsHistoryLimit: 5
+    backoffLimit: 2
+    command: ["python", "-m", "jooya_apply.queue.veto_release_job"]
+  - name: weekly-digest
+    schedule: "0 10 * * 5"
+    timeZone: "Asia/Tehran"
+    concurrencyPolicy: Forbid
+    successfulJobsHistoryLimit: 3
+    failedJobsHistoryLimit: 5
+    backoffLimit: 2
+    command: ["python", "-m", "jooya_agent.reporting.weekly_digest"]
+
+# DATABASE_URL, VALKEY_URL, CORE_CLIENT_ID, CORE_CLIENT_SECRET, SESSION_SECRET (web),
+# TELEGRAM_BOT_TOKEN and BALE_BOT_TOKEN
+secrets:
+  store: vault
+  path: products/jooya
+
+postgres:
+  instances: 3
+  storage: 50Gi
+  backups:
+    objectStore: jooya-backups
+    retention: 30d
