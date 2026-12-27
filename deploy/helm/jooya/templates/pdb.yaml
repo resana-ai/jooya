@@ -1,0 +1,18 @@
+{{- range $compName, $comp := .Values.components }}
+{{- if and $comp.enabled (ge (int ($comp.replicas | default 1)) 2) }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "jooya.fullname" $ }}-{{ $compName }}
+  labels:
+    {{- include "jooya.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $compName }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- include "jooya.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $compName }}
+{{- end }}
+{{- end }}
