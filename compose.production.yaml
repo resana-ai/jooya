@@ -1,0 +1,147 @@
+# Jooya on one server, behind a reverse proxy that ends TLS. Core, its database and the event broker run elsewhere.
+#   docker compose --env-file .env.production -f compose.production.yaml up -d
+# Every value below comes from the environment; a missing one stops the command. See docs/runbooks/production.md.
+name: jooya
+
+x-python: &python
+  image: ${REGISTRY:-ghcr.io/resana-ai/jooya}/api:${TAG:?a released version}
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 1g
+  logging: &logging
+    driver: json-file
+    options: { max-size: 20m, max-file: "5" }
+  environment: &python-env
+    ENVIRONMENT: production
+    DATABASE_URL: ${DATABASE_URL:?}
+    CORS_ORIGINS: ${APP_URL:?}
+    CORE_ISSUER: ${CORE_ISSUER:?}
+    CORE_JWKS_URL: ${CORE_JWKS_URL:?}
+    CORE_API_URL: ${CORE_API_URL:?}
+    JOOYA_AI_ENABLED: "${JOOYA_AI_ENABLED:-true}"
+    JOOYA_AI_LETTER_MAX_TOKENS: "${JOOYA_AI_LETTER_MAX_TOKENS:-}"
+    JOOYA_AI_QUOTES_MAX_TOKENS: "${JOOYA_AI_QUOTES_MAX_TOKENS:-}"
+    JOOYA_AI_RULE_MAX_TOKENS: "${JOOYA_AI_RULE_MAX_TOKENS:-}"
+    JOOYA_AI_SEARCH_MAX_TOKENS: "${JOOYA_AI_SEARCH_MAX_TOKENS:-}"
+    CORE_CLIENT_ID: ${CORE_CLIENT_ID:-jooya-api}
+    CORE_CLIENT_SECRET: ${CORE_CLIENT_SECRET:?}
+    KAFKA_BOOTSTRAP: ${KAFKA_BOOTSTRAP:?}
+    JOOYA_WEB_URL: ${APP_URL:?}
+    JOOYA_API_URL: ${APP_URL:?}
+    MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:?}
+    JOOYA_KILL_SWITCH: ${JOOYA_KILL_SWITCH:-0}
+    DB_POOL_SIZE: ${DB_POOL_SIZE:-5}
+    DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-5}
+    WEB_CONCURRENCY: ${WEB_CONCURRENCY:-1}
+    JOOYA_SEARCH_PER_HOUR: ${JOOYA_SEARCH_PER_HOUR:-30}
+    JOOYA_AI_PER_HOUR: ${JOOYA_AI_PER_HOUR:-60}
+    JOOYA_PAGE_PER_HOUR: ${JOOYA_PAGE_PER_HOUR:-40}
+    JOOYA_SEARCHES_AT_ONCE: ${JOOYA_SEARCHES_AT_ONCE:-8}
+    TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+    BALE_BOT_TOKEN: ${BALE_BOT_TOKEN:-}
+  depends_on: &migrated
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  postgres:
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: jooya
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: jooya
+    volumes: ["postgres_data:/var/lib/postgresql"]
+    shm_size: 256m
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jooya -d jooya"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Runs once and must succeed before anything else starts.
+  migrate:
+    <<: *python
+    entrypoint: ["alembic"]
+    command: ["upgrade", "head"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *python
+    command: ["jooya_api"]
+    ports: ["127.0.0.1:9340:9340"] # only /mcp is for the proxy; the web reaches the rest inside
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9340/readyz', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 40s
+
+  chat:
+    <<: *python
+    command: ["jooya_chat"]
+    ports: ["127.0.0.1:9341:9341"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9341/readyz', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 40s
+
+  # The searches of every person at their hour, and the weekly report. One copy only.
+  agent:
+    <<: *python
+    command: ["jooya_agent"]
+
+  # Sends what was approved, when the time to cancel is over.
+  apply:
+    <<: *python
+    command: ["jooya_apply"]
+
+  # Events out to the other products and in from them (an employer's answer, a withdrawn consent).
+  relay:
+    <<: *python
+    command: ["jooya_api.events.relay"]
+
+  consumer:
+    <<: *python
+    command: ["jooya_api.events.consumer"]
+
+  web:
+    image: ${REGISTRY:-ghcr.io/resana-ai/jooya}/web:${TAG:?a released version}
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    logging: *logging
+    environment:
+      ENVIRONMENT: production
+      API_INTERNAL_URL: http://api:9340
+      APP_URL: ${APP_URL:?}
+      RESANA_RENEWAL_REDIS_URL: "${RESANA_RENEWAL_REDIS_URL:-}"
+      RESANA_RENEWAL_SECRET: "${JOOYA_RENEWAL_SECRET:-}"
+      OIDC_ISSUER: ${CORE_ISSUER:?}
+      OIDC_PUBLIC_ISSUER: ${CORE_ISSUER:?}
+      SESSION_SECRET: ${SESSION_SECRET:?}
+      RESANA_COPILOT_URL: ${RESANA_COPILOT_URL:-}
+      JOOYA_AI_ENABLED: "${JOOYA_AI_ENABLED:-true}"
+    ports: ["127.0.0.1:3340:3000"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
