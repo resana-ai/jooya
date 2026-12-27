@@ -1,0 +1,151 @@
+name: jooya
+
+x-python: &python
+  build:
+    context: .
+    dockerfile: deploy/docker/python.Dockerfile
+    args:
+      APP: api
+  restart: unless-stopped
+  environment:
+    ENVIRONMENT: development
+    DATABASE_URL: postgresql+asyncpg://jooya:${POSTGRES_PASSWORD:-jooya}@postgres:5432/jooya
+    VALKEY_URL: redis://valkey:6379/0
+    CORS_ORIGINS: http://localhost:3340
+    CORE_ISSUER: ${CORE_ISSUER:-http://localhost:8080}
+    CORE_JWKS_URL: ${CORE_JWKS_URL:-http://host.docker.internal:8080/.well-known/jwks.json}
+    CORE_API_URL: ${CORE_API_URL:-http://host.docker.internal:8080}
+    JOOYA_AI_ENABLED: "${JOOYA_AI_ENABLED:-true}"
+    JOOYA_AI_LETTER_MAX_TOKENS: "${JOOYA_AI_LETTER_MAX_TOKENS:-}"
+    JOOYA_AI_QUOTES_MAX_TOKENS: "${JOOYA_AI_QUOTES_MAX_TOKENS:-}"
+    JOOYA_AI_RULE_MAX_TOKENS: "${JOOYA_AI_RULE_MAX_TOKENS:-}"
+    JOOYA_AI_SEARCH_MAX_TOKENS: "${JOOYA_AI_SEARCH_MAX_TOKENS:-}"
+    CORE_CLIENT_ID: ${CORE_CLIENT_ID:-jooya-api}
+    CORE_CLIENT_SECRET: ${CORE_CLIENT_SECRET:-}
+    KAFKA_BOOTSTRAP: ${KAFKA_BOOTSTRAP:-}
+    JOOYA_WEB_URL: http://localhost:3340
+    JOOYA_API_URL: http://localhost:9340
+    JOOYA_KILL_SWITCH: ${JOOYA_KILL_SWITCH:-0}
+    TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+    BALE_BOT_TOKEN: ${BALE_BOT_TOKEN:-}
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    valkey:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: jooya-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: jooya
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-jooya}
+      POSTGRES_DB: jooya
+    ports:
+      - "${JOOYA_POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jooya -d jooya"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    container_name: jooya-valkey
+    restart: unless-stopped
+    ports:
+      - "${JOOYA_VALKEY_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  migrate:
+    <<: *python
+    container_name: jooya-migrate
+    entrypoint: ["alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *python
+    container_name: jooya-api
+    command: ["jooya_api"]
+    ports:
+      - "9340:9340"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9340/readyz')"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  chat:
+    <<: *python
+    container_name: jooya-chat
+    command: ["jooya_chat"]
+    ports:
+      - "9341:9341"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9341/readyz')"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  agent:
+    <<: *python
+    container_name: jooya-agent
+    command: ["jooya_agent"]
+
+  apply:
+    <<: *python
+    container_name: jooya-apply
+    command: ["jooya_apply"]
+
+  # Both end with a log line while KAFKA_BOOTSTRAP is empty.
+  relay:
+    <<: *python
+    container_name: jooya-relay
+    command: ["jooya_api.events.relay"]
+    restart: on-failure
+
+  consumer:
+    <<: *python
+    container_name: jooya-consumer
+    command: ["jooya_api.events.consumer"]
+    restart: on-failure
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/docker/next.Dockerfile
+      args:
+        APP: web
+    container_name: jooya-web
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: development
+      API_INTERNAL_URL: http://api:9340
+      APP_URL: http://localhost:3340
+      OIDC_ISSUER: ${CORE_API_URL:-http://host.docker.internal:8080}
+      OIDC_PUBLIC_ISSUER: ${CORE_ISSUER:-http://localhost:8080}
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env}
+      RESANA_COPILOT_URL: ${RESANA_COPILOT_URL:-http://localhost:8080/copilot}
+      JOOYA_AI_ENABLED: "${JOOYA_AI_ENABLED:-true}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "3340:3000"
+    depends_on:
+      - api
+
+volumes:
+  postgres_data:
