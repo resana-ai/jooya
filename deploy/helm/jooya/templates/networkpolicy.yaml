@@ -1,0 +1,138 @@
+# Default-Deny All Ingress and Egress — T093 [RKAR R-5.6]
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "jooya.fullname" . }}-default-deny
+  labels:
+    {{- include "jooya.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+# Allow Ingress from Gateway and intra-namespace siblings
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "jooya.fullname" . }}-allow-ingress
+  labels:
+    {{- include "jooya.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "jooya.name" . }}
+  policyTypes:
+    - Ingress
+  ingress:
+    # 1. Traffic from Envoy Gateway System
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.gateway.namespace }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.components.api.port }}
+        - protocol: TCP
+          port: {{ .Values.components.web.port }}
+        {{- if .Values.components.chat.port }}
+        - protocol: TCP
+          port: {{ .Values.components.chat.port }}
+        {{- end }}
+    # 2. Intra-namespace sibling pod communication
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ include "jooya.name" . }}
+---
+# Prometheus reads /metrics of the API, and nothing else
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "jooya.fullname" . }}-allow-metrics
+  labels:
+    {{- include "jooya.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "jooya.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: api
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: {{ .Values.components.api.port }}
+---
+# Allow Controlled Egress to Database, Kafka, Valkey, Core, and DNS
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "jooya.fullname" . }}-allow-egress
+  labels:
+    {{- include "jooya.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "jooya.name" . }}
+  policyTypes:
+    - Egress
+  egress:
+    # 1. DNS Resolution (kube-system)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # 2. CloudNativePG PostgreSQL Cluster
+    - to:
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: {{ include "jooya.fullname" . }}-pg
+      ports:
+        - protocol: TCP
+          port: 5432
+    # 3. Kafka / Redpanda (KRaft)
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: redpanda
+      ports:
+        - protocol: TCP
+          port: 9092
+    # 4. Valkey / Redis Turn Queue Cache
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: valkey
+      ports:
+        - protocol: TCP
+          port: 6379
+    # 5. Core Platform API in 'core' namespace
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: core
+      ports:
+        - protocol: TCP
+          port: 8000
+    # 6. Outbound HTTPS for allowlisted job portals (Browser and Hunt workers)
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.169.254/32
+      ports:
+        - protocol: TCP
+          port: 443
