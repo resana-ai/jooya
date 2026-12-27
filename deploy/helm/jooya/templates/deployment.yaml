@@ -1,0 +1,112 @@
+{{- range $compName, $comp := .Values.components }}
+{{- if $comp.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "jooya.fullname" $ }}-{{ $compName }}
+  labels:
+    {{- include "jooya.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $compName }}
+spec:
+  revisionHistoryLimit: 5
+  {{- if not $comp.autoscaling }}
+  replicas: {{ $comp.replicas | default 1 }}
+  {{- end }}
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      {{- include "jooya.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $compName }}
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") $ | sha256sum }}
+      labels:
+        {{- include "jooya.selectorLabels" $ | nindent 8 }}
+        app.kubernetes.io/component: {{ $compName }}
+    spec:
+      automountServiceAccountToken: false
+      serviceAccountName: {{ include "jooya.fullname" $ }}
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "jooya.selectorLabels" $ | nindent 14 }}
+              app.kubernetes.io/component: {{ $compName }}
+      containers:
+        - name: {{ $compName }}
+          image: {{ include "jooya.workloadImage" (dict "root" $ "leaf" ($comp.image | default $compName)) | quote }}
+          imagePullPolicy: IfNotPresent
+          {{- if $comp.command }}
+          command: {{ toJson $comp.command }}
+          {{- end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/bin/sh", "-c", "sleep 5"]
+          {{- if $comp.port }}
+          ports:
+            - name: http
+              containerPort: {{ $comp.port }}
+              protocol: TCP
+          {{- end }}
+          {{- if $comp.probes }}
+          startupProbe:
+            httpGet:
+              path: {{ $comp.probes.startup }}
+              port: {{ $comp.port }}
+            failureThreshold: 30
+            periodSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: {{ $comp.probes.liveness }}
+              port: {{ $comp.port }}
+            periodSeconds: 10
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: {{ $comp.probes.readiness }}
+              port: {{ $comp.port }}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          {{- end }}
+          resources:
+            requests:
+              cpu: {{ $comp.resources.requests.cpu }}
+              memory: {{ $comp.resources.requests.memory }}
+            limits:
+              memory: {{ $comp.resources.limits.memory }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "jooya.fullname" $ }}-config
+            - secretRef:
+                name: {{ include "jooya.fullname" $ }}-secrets
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+{{- end }}
+{{- end }}
