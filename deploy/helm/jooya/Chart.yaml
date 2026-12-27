@@ -1,0 +1,16 @@
+apiVersion: v2
+name: jooya
+description: Jooya (جویا) — Personal Job Agent in the Resana AI Talent Suite
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+icon: https://raw.githubusercontent.com/resana-ai/jooya/main/brand/jooya-icon-512.png
+home: https://github.com/resana-ai/jooya
+sources:
+  - https://github.com/resana-ai/jooya
+maintainers:
+  - name: Resana Engineering
+    email: engineering@resana.ai
+annotations:
+  category: WebApplications
+  licenses: LicenseRef-Proprietary
