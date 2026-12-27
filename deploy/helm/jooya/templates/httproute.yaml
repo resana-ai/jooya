@@ -1,0 +1,44 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "jooya.fullname" . }}
+  labels:
+    {{- include "jooya.labels" . | nindent 4 }}
+spec:
+  parentRefs:
+    - name: {{ .Values.gateway.name }}
+      namespace: {{ .Values.gateway.namespace }}
+  hostnames:
+    - {{ .Values.host | quote }}
+  rules:
+    # 1. MCP for Core. The REST API has no public route: the web server calls it inside the cluster,
+    # and /api on this host belongs to the web app (sign-in, export, voice).
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /mcp
+      backendRefs:
+        - name: {{ include "jooya.fullname" . }}-api
+          port: {{ .Values.components.api.port }}
+    # 2. Chat Gateway (chat turns & bot webhooks)
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /chat
+        - path:
+            type: PathPrefix
+            value: /v1/chat
+        - path:
+            type: PathPrefix
+            value: /v1/webhooks
+      backendRefs:
+        - name: {{ include "jooya.fullname" . }}-chat
+          port: {{ .Values.components.chat.port }}
+    # 3. Web Frontend root path
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: {{ include "jooya.fullname" . }}-web
+          port: {{ .Values.components.web.port }}
