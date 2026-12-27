@@ -1,0 +1,63 @@
+{{- range .Values.cronJobs }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "jooya.fullname" $ }}-{{ .name }}
+  labels:
+    {{- include "jooya.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: cronjob
+spec:
+  schedule: {{ .schedule | quote }}
+  timeZone: {{ .timeZone | default "Asia/Tehran" | quote }}
+  concurrencyPolicy: {{ .concurrencyPolicy | default "Forbid" }}
+  successfulJobsHistoryLimit: {{ .successfulJobsHistoryLimit | default 3 }}
+  failedJobsHistoryLimit: {{ .failedJobsHistoryLimit | default 5 }}
+  jobTemplate:
+    spec:
+      backoffLimit: {{ .backoffLimit | default 2 }}
+      template:
+        metadata:
+          labels:
+            {{- include "jooya.selectorLabels" $ | nindent 12 }}
+            app.kubernetes.io/component: {{ .name }}
+        spec:
+          automountServiceAccountToken: false
+          serviceAccountName: {{ include "jooya.fullname" $ }}
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: {{ .name }}
+              image: {{ include "jooya.workloadImage" (dict "root" $ "leaf" "api") | quote }}
+              command:
+                {{- toYaml .command | nindent 16 }}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              resources:
+                requests:
+                  cpu: 200m
+                  memory: 256Mi
+                limits:
+                  memory: 512Mi
+              envFrom:
+                - configMapRef:
+                    name: {{ include "jooya.fullname" $ }}-config
+                - secretRef:
+                    name: {{ include "jooya.fullname" $ }}-secrets
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: tmp
+              emptyDir:
+                sizeLimit: 256Mi
+{{- end }}
