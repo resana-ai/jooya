@@ -1,0 +1,33 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "jooya.fullname" . }}-config
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2" # before the migration, which needs it
+  labels:
+    {{- include "jooya.labels" . | nindent 4 }}
+data:
+  ENVIRONMENT: "production"
+  LOG_LEVEL: "INFO"
+  OTEL_ENDPOINT: "http://opentelemetry-collector.monitoring.svc:4317"
+  ALLOWED_HOSTS: "jooya.resana.ai,localhost"
+  CORS_ORIGINS: '["https://jooya.resana.ai"]'
+  JOOYA_WEB_URL: "https://{{ .Values.host }}"
+  JOOYA_API_URL: "https://{{ .Values.host }}"
+  MCP_ALLOWED_HOSTS: "{{ .Values.host }}"
+  JOOYA_KILL_SWITCH: {{ .Values.killSwitch | quote }}
+  {{- range $name, $value := .Values.limits }}
+  {{ $name }}: {{ $value | quote }}
+  {{- end }}
+  CORE_ISSUER: {{ .Values.core.issuer | quote }}
+  CORE_JWKS_URL: {{ .Values.core.jwksUrl | quote }}
+  CORE_API_URL: {{ .Values.core.apiUrl | quote }}
+  API_INTERNAL_URL: "http://{{ include "jooya.fullname" . }}-api:{{ .Values.components.api.port }}"
+  APP_URL: "https://{{ .Values.host }}"
+  OIDC_ISSUER: {{ .Values.core.issuer | quote }}
+  OIDC_PUBLIC_ISSUER: {{ .Values.core.issuer | quote }}
+  RESANA_COPILOT_URL: "{{ .Values.core.issuer }}/copilot"
+  DATABASE_NAME: "jooya"
+  VALKEY_HOST: "{{ include "jooya.fullname" . }}-valkey"
+  VALKEY_PORT: "6379"
+  KAFKA_BOOTSTRAP: "{{ include "jooya.fullname" . }}-redpanda:9092"
