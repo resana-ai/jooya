@@ -1,0 +1,29 @@
+{{- range $compName, $comp := .Values.components }}
+{{- if and $comp.enabled $comp.autoscaling $comp.autoscaling.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "jooya.fullname" $ }}-{{ $compName }}
+  labels:
+    {{- include "jooya.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $compName }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "jooya.fullname" $ }}-{{ $compName }}
+  minReplicas: {{ $comp.autoscaling.minReplicas | default 2 }}
+  maxReplicas: {{ $comp.autoscaling.maxReplicas | default 10 }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ $comp.autoscaling.targetCPUUtilizationPercentage | default 80 }}
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+{{- end }}
+{{- end }}
