@@ -1,0 +1,264 @@
+{
+  "name": "Jooya",
+  "subtitle": "From a job match to a controlled application",
+  "chart": "jooya",
+  "mark": "apps/web/public/reference/mark.svg",
+  "nodes": {
+    "client": {
+      "at": [
+        0,
+        0
+      ],
+      "title": "Application desk",
+      "lines": [
+        "Opportunity inbox and letters",
+        "Application review"
+      ],
+      "icon": "users"
+    },
+    "api": {
+      "at": [
+        1,
+        0
+      ],
+      "title": "Jooya API",
+      "lines": [
+        "Applications and agent rules",
+        "Review and delivery state"
+      ],
+      "icon": "api"
+    },
+    "store": {
+      "at": [
+        2,
+        0
+      ],
+      "title": "PostgreSQL",
+      "lines": [
+        "Drafts and decisions",
+        "Delivery attempts and outbox"
+      ],
+      "icon": "database"
+    },
+    "assistant": {
+      "at": [
+        0,
+        1
+      ],
+      "title": "Resana Copilot",
+      "lines": [
+        "Guided tasks and free text",
+        "Signed-in user context"
+      ],
+      "icon": "bot"
+    },
+    "gateway": {
+      "at": [
+        1,
+        1
+      ],
+      "title": "Core tool gateway",
+      "lines": [
+        "MCP scopes and access rules",
+        "Delegated tool calls"
+      ],
+      "icon": "gateway"
+    },
+    "model": {
+      "at": [
+        0,
+        2
+      ],
+      "title": "Core model router",
+      "lines": [
+        "Eligible models and budgets",
+        "Provider access when enabled"
+      ],
+      "icon": "model"
+    },
+    "review": {
+      "at": [
+        1,
+        2
+      ],
+      "title": "Human review",
+      "lines": [
+        "Inspect the draft and target",
+        "Confirm submission separately"
+      ],
+      "icon": "shield"
+    },
+    "work": {
+      "at": [
+        2,
+        1
+      ],
+      "title": "Apply worker",
+      "lines": [
+        "Release after the veto period",
+        "Recheck application permission"
+      ],
+      "icon": "worker"
+    },
+    "connection": {
+      "at": [
+        2,
+        2
+      ],
+      "title": "Core applications",
+      "lines": [
+        "Participating employers",
+        "Track the submission receipt"
+      ],
+      "icon": "link"
+    }
+  },
+  "edges": [
+    {
+      "from": "client",
+      "to": "api",
+      "label": "HTTPS",
+      "optional": false,
+      "return": false
+    },
+    {
+      "from": "api",
+      "to": "store",
+      "label": "SQL",
+      "optional": false,
+      "return": false
+    },
+    {
+      "from": "assistant",
+      "to": "gateway",
+      "label": "Tools",
+      "optional": false,
+      "return": false
+    },
+    {
+      "from": "gateway",
+      "to": "api",
+      "label": "Scoped request",
+      "optional": false,
+      "return": false
+    },
+    {
+      "from": "assistant",
+      "to": "model",
+      "label": "When needed",
+      "optional": true,
+      "return": false
+    },
+    {
+      "from": "gateway",
+      "to": "review",
+      "label": "If required",
+      "optional": true,
+      "return": true
+    },
+    {
+      "from": "store",
+      "to": "work",
+      "label": "Release check",
+      "optional": false,
+      "return": false
+    },
+    {
+      "from": "work",
+      "to": "connection",
+      "label": "If authorized",
+      "optional": true,
+      "return": false
+    }
+  ],
+  "workloads": {
+    "api": {
+      "key": "components.api",
+      "enabled": true,
+      "replicas": 2,
+      "cpu": "250m",
+      "memory": "512Mi",
+      "scaling": true,
+      "controller": "HPA",
+      "minimum": 2,
+      "maximum": 10
+    },
+    "web": {
+      "key": "components.web",
+      "enabled": true,
+      "replicas": 2,
+      "cpu": "200m",
+      "memory": "256Mi",
+      "scaling": true,
+      "controller": "HPA",
+      "minimum": 2,
+      "maximum": 8
+    },
+    "chat": {
+      "key": "components.chat",
+      "enabled": true,
+      "replicas": 2,
+      "cpu": "200m",
+      "memory": "256Mi",
+      "scaling": false,
+      "controller": null,
+      "minimum": null,
+      "maximum": null
+    },
+    "agent": {
+      "key": "components.agent",
+      "enabled": false,
+      "replicas": 1,
+      "cpu": "200m",
+      "memory": "512Mi",
+      "scaling": false,
+      "controller": null,
+      "minimum": null,
+      "maximum": null
+    },
+    "apply": {
+      "key": "components.apply",
+      "enabled": true,
+      "replicas": 1,
+      "cpu": "200m",
+      "memory": "512Mi",
+      "scaling": false,
+      "controller": null,
+      "minimum": null,
+      "maximum": null
+    },
+    "relay": {
+      "key": "components.relay",
+      "enabled": true,
+      "replicas": 1,
+      "cpu": "50m",
+      "memory": "256Mi",
+      "scaling": false,
+      "controller": null,
+      "minimum": null,
+      "maximum": null
+    },
+    "consumer": {
+      "key": "components.consumer",
+      "enabled": true,
+      "replicas": 1,
+      "cpu": "50m",
+      "memory": "256Mi",
+      "scaling": false,
+      "controller": null,
+      "minimum": null,
+      "maximum": null
+    },
+    "browser": {
+      "key": "components.browser",
+      "enabled": false,
+      "replicas": 1,
+      "cpu": "500m",
+      "memory": "1Gi",
+      "scaling": false,
+      "controller": null,
+      "minimum": null,
+      "maximum": null
+    }
+  }
+}
