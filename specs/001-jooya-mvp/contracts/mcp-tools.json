@@ -1,0 +1,154 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Jooya MCP Tool Contracts",
+  "description": "Tools of the Jooya MCP server at /mcp/ (Streamable HTTP, stateless, JSON), as declared in deploy/resana/product.yaml. The caller signs in with a Resana access token; no tool can send or approve an application or resume a paused profile.",
+  "tools": [
+    {
+      "name": "ask_jooya",
+      "description": "Search for jobs now, evaluate one job, or stop. Sending, approving and resuming are answered with status 'requires_human'.",
+      "scope": "jooya.chat:write",
+      "authorityClass": "write",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "instruction"
+        ],
+        "properties": {
+          "instruction": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "job_ref": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "A Resana job id or the address of a job page"
+          }
+        }
+      }
+    },
+    {
+      "name": "list_jooya_applications",
+      "description": "The person's prepared and sent applications, newest first",
+      "scope": "jooya.applications:read",
+      "authorityClass": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "resana_apply",
+              "assisted"
+            ]
+          },
+          "q": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Words of the title, employer or city"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 20,
+            "maximum": 50
+          },
+          "cursor": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "list_jooya_opportunities",
+      "description": "Openings matched to the person, newest first, with the reasons for each score",
+      "scope": "jooya.opportunities:read",
+      "authorityClass": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "min_score": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Default: the last 7 days"
+          },
+          "q": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Words of the title, employer or city"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 10,
+            "maximum": 20
+          },
+          "cursor": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "search_records",
+      "description": "Search the caller's job matches by title, employer and city with no default date cutoff.",
+      "scope": "jooya.opportunities:read",
+      "authorityClass": "read",
+      "inputSchema": {
+        "type": "object",
+        "required": ["q"],
+        "properties": {
+          "q": {"type": "string", "minLength": 2, "maxLength": 80},
+          "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 6},
+          "cursor": {"type": "string", "maxLength": 120, "description": "Use next_cursor from the previous result."}
+        }
+      }
+    },
+    {
+      "name": "pause_jooya",
+      "description": "Safety brake: cancel every application that has not gone out, close the waiting approvals and pause Jooya. Only the person can resume.",
+      "scope": "jooya.control:write",
+      "authorityClass": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "outward",
+              "all"
+            ],
+            "default": "all"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "At most 90 days away"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      }
+    }
+  ]
+}
