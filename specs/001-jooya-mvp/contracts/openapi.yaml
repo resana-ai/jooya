@@ -1,0 +1,409 @@
+openapi: 3.1.0
+info:
+  title: Jooya API
+  version: 1.0.0
+  description: Public and internal REST API for Jooya Personal Job Agent
+servers:
+  - url: https://jooya.resana.ai/v1
+    description: Production API
+  - url: http://localhost:9340/v1
+    description: Local Development API
+paths:
+  /me:
+    get:
+      summary: Get current seeker profile
+      operationId: getSeekerProfile
+      responses:
+        '200':
+          description: Seeker profile data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Seeker'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    patch:
+      summary: Update seeker preferences
+      operationId: updateSeekerProfile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSeekerRequest'
+      responses:
+        '200':
+          description: Updated profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Seeker'
+
+  /criteria:
+    get:
+      summary: Get active hunt criteria
+      operationId: getCriteria
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HuntCriteria'
+    post:
+      summary: Update and version hunt criteria
+      operationId: updateCriteria
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCriteriaRequest'
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HuntCriteria'
+
+  /blocked-employers:
+    get:
+      summary: List blocked employers
+      operationId: listBlockedEmployers
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BlockedEmployer'
+    post:
+      summary: Add blocked employer
+      operationId: addBlockedEmployer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBlockedEmployerRequest'
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BlockedEmployer'
+
+  /opportunities:
+    get:
+      summary: List discovered job opportunities
+      operationId: listOpportunities
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [discovered, proposed, prepared, dismissed, saved, applied]
+        - name: min_score
+          in: query
+          schema:
+            type: integer
+            default: 70
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Opportunity'
+                  cursor:
+                    type: string
+
+  /opportunities/{id}/prepare:
+    post:
+      summary: Generate tailored application package
+      operationId: prepareOpportunity
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '202':
+          description: Package compilation triggered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationPackage'
+
+  /approvals:
+    get:
+      summary: List pending approval cards
+      operationId: listApprovals
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ApprovalCard'
+
+  /approvals/{id}/decision:
+    post:
+      summary: Submit approval decision
+      operationId: decideApproval
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision:
+                  type: string
+                  enum: [approved, rejected]
+                edited_payload:
+                  type: string
+      responses:
+        '200':
+          description: Decision applied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalCard'
+
+  /emergency/stop:
+    post:
+      summary: Deterministic emergency stop
+      operationId: emergencyStop
+      responses:
+        '200':
+          description: All outward actions halted and queue purged
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: paused
+                  cancelled_submissions:
+                    type: integer
+                    example: 2
+
+components:
+  schemas:
+    Seeker:
+      type: object
+      required: [id, user_id, status, autonomy_level, daily_cap]
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+        status:
+          type: string
+          enum: [onboarding, active, paused, archived]
+        autonomy_level:
+          type: string
+          enum: [observe, suggest, act_with_approval, autonomous_within_limits]
+        daily_cap:
+          type: integer
+        digest_time:
+          type: string
+          example: '08:30:00'
+        primary_channel:
+          type: string
+          enum: [telegram, bale, web, whatsapp]
+
+    UpdateSeekerRequest:
+      type: object
+      properties:
+        autonomy_level:
+          type: string
+          enum: [observe, suggest, act_with_approval, autonomous_within_limits]
+        daily_cap:
+          type: integer
+          minimum: 1
+          maximum: 10
+        digest_time:
+          type: string
+
+    HuntCriteria:
+      type: object
+      required: [id, target_roles, min_match_score]
+      properties:
+        id:
+          type: string
+          format: uuid
+        target_roles:
+          type: array
+          items:
+            type: string
+        min_salary:
+          type: integer
+        salary_currency:
+          type: string
+          example: IRR
+        cities:
+          type: array
+          items:
+            type: string
+        remote_preference:
+          type: string
+          enum: [remote_only, hybrid_ok, onsite_ok, any]
+        min_match_score:
+          type: integer
+
+    CreateCriteriaRequest:
+      type: object
+      required: [target_roles]
+      properties:
+        target_roles:
+          type: array
+          items:
+            type: string
+        min_salary:
+          type: integer
+        salary_currency:
+          type: string
+        cities:
+          type: array
+          items:
+            type: string
+        remote_preference:
+          type: string
+          enum: [remote_only, hybrid_ok, onsite_ok, any]
+        min_match_score:
+          type: integer
+
+    BlockedEmployer:
+      type: object
+      required: [id, employer_name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        employer_name:
+          type: string
+        domains:
+          type: array
+          items:
+            type: string
+        is_current_employer:
+          type: boolean
+
+    CreateBlockedEmployerRequest:
+      type: object
+      required: [employer_name]
+      properties:
+        employer_name:
+          type: string
+        domains:
+          type: array
+          items:
+            type: string
+        is_current_employer:
+          type: boolean
+
+    Opportunity:
+      type: object
+      required: [id, title, company_name, match_score, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        company_name:
+          type: string
+        match_score:
+          type: integer
+        strengths:
+          type: array
+          items:
+            type: string
+        gaps:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+          enum: [discovered, proposed, prepared, dismissed, saved, applied]
+
+    ApplicationPackage:
+      type: object
+      required: [id, opportunity_id, resume_asset_id, cover_letter]
+      properties:
+        id:
+          type: string
+          format: uuid
+        opportunity_id:
+          type: string
+          format: uuid
+        resume_asset_id:
+          type: string
+        cover_letter:
+          type: string
+        screening_answers:
+          type: object
+
+    ApprovalCard:
+      type: object
+      required: [id, submission_id, decision]
+      properties:
+        id:
+          type: string
+          format: uuid
+        submission_id:
+          type: string
+          format: uuid
+        decision:
+          type: string
+          enum: [pending, approved, rejected, expired]
+        edited_payload:
+          type: string
+
+    ProblemDetails:
+      type: object
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+
+  responses:
+    Unauthorized:
+      description: Authentication required or invalid
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
