@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Jooya CloudEvents Specification",
+  "description": "Standard CloudEvents emitted and consumed by the Jooya microservice over Kafka/Redpanda",
+  "events": {
+    "published": [
+      {
+        "type": "jooya.hunt.completed",
+        "description": "Emitted when a scheduled or on-demand hunt finishes evaluating job postings",
+        "datacontenttype": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["seeker_id", "run_id", "postings_evaluated", "opportunities_found"],
+          "properties": {
+            "seeker_id": { "type": "string", "format": "uuid" },
+            "run_id": { "type": "string", "format": "uuid" },
+            "postings_evaluated": { "type": "integer" },
+            "opportunities_found": { "type": "integer" }
+          }
+        }
+      },
+      {
+        "type": "jooya.package.prepared",
+        "description": "Emitted when a fact-locked application package has been successfully compiled",
+        "datacontenttype": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["seeker_id", "opportunity_id", "package_id"],
+          "properties": {
+            "seeker_id": { "type": "string", "format": "uuid" },
+            "opportunity_id": { "type": "string", "format": "uuid" },
+            "package_id": { "type": "string", "format": "uuid" },
+            "fact_count": { "type": "integer" }
+          }
+        }
+      },
+      {
+        "type": "jooya.application.dispatched",
+        "description": "Emitted when an application package has been transmitted via an external channel",
+        "datacontenttype": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["seeker_id", "submission_id", "channel", "recipient"],
+          "properties": {
+            "seeker_id": { "type": "string", "format": "uuid" },
+            "submission_id": { "type": "string", "format": "uuid" },
+            "channel": { "type": "string", "enum": ["resana_apply", "email", "web_form", "assisted"] },
+            "recipient": { "type": "string" },
+            "external_id": { "type": "string" }
+          }
+        }
+      },
+      {
+        "type": "jooya.emergency.stopped",
+        "description": "Emitted when /stop or pause_jooya is triggered, cancelling pending queues",
+        "datacontenttype": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["seeker_id", "cancelled_count", "timestamp"],
+          "properties": {
+            "seeker_id": { "type": "string", "format": "uuid" },
+            "cancelled_count": { "type": "integer" },
+            "timestamp": { "type": "string", "format": "date-time" }
+          }
+        }
+      }
+    ],
+    "consumed": [
+      {
+        "type": "core.job.published",
+        "source": "resana.core.jobs",
+        "description": "Consumed to trigger instant alerts for seekers with high matching thresholds"
+      },
+      {
+        "type": "jaryan.alert.matched",
+        "source": "resana.jaryan",
+        "description": "Consumed when Jaryan discovers external postings matching seeker alert criteria"
+      },
+      {
+        "type": "core.approval.decided",
+        "source": "resana.core.agents",
+        "description": "Consumed when a seeker approves or rejects a card in Core to synchronize card states across all chat channels"
+      },
+      {
+        "type": "core.application.status_changed",
+        "source": "resana.core.applications",
+        "description": "Consumed when employer ATS updates applicant status (e.g. interview scheduled or rejected)"
+      }
+    ]
+  }
+}
