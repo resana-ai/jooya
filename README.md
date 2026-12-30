@@ -73,6 +73,14 @@ The first-party assistant can read and update settings and prepare application c
 
 ![Review a letter and its supporting facts before sending it yourself.](docs/images/detail.png)
 
+### Decide where the assistant should look
+
+Set separate schedules and daily limits for different kinds of work. Block employers you want to leave out of the search. Before approving a letter, open the posting and check how the draft describes your experience.
+
+**[Compare schedules and daily limits across saved searches.](docs/guide/en/features.md)**
+
+![Compare schedules and daily limits across saved searches.](docs/images/page.png)
+
 ## AI agents and human review
 
 <p>
@@ -115,6 +123,10 @@ sequenceDiagram
 
 > [!CAUTION]
 > Delivery can succeed while the page is still waiting for a response. Review the last attempt and its recipient before retrying a send.
+
+**[Review the employer list before you change who is eligible for outreach.](docs/guide/en/features.md)**
+
+![Review the employer list before you change who is eligible for outreach.](docs/images/context.png)
 
 ## System design
 
@@ -265,6 +277,8 @@ The sample chart renders **30 Kubernetes objects** without test hooks. Open the 
 <a href="docs/releases.md"><img src="docs/guide/badges/ghcr.svg" alt="GHCR" height="28"></a>
 <a href=".github/workflows/release.yml"><img src="docs/guide/badges/signatures.svg" alt="Signatures" height="28"></a>
 </p>
+
+[Download the release package](https://github.com/resana-ai/jooya/releases) · [Browse GitHub Packages](https://github.com/orgs/resana-ai/packages)
 
 Before rolling out Jooya, match the signed container images to the Helm chart and Git commit. The [release guide](docs/releases.md) lists the image paths, checksums and verification commands.
 
