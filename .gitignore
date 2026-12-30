@@ -73,3 +73,7 @@ Thumbs.db
 *.swp
 *.swo
 *.tmp
+
+/.specify/
+/.claude/skills/
+/.agents/skills/

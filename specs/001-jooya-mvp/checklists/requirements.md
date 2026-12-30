@@ -31,7 +31,7 @@
 
 ## Notes
 
-- All 10 user stories, 45 functional requirements, 10 key entities, 10 measurable success criteria, and 8 edge cases have been rigorously verified against the Jooya specification (`specs/spec.md`), the Persian talent documentation (`resana-pack/docs/talent/jooya.md`), and the project constitution (`.specify/memory/constitution.md`).
+- All 10 user stories, 45 functional requirements, 10 key entities, 10 measurable success criteria, and 8 edge cases have been rigorously verified against the Jooya specification (`specs/spec.md`), the Persian talent documentation (`resana-pack/docs/talent/jooya.md`), and the project constitution.
 - Precedence rule confirmed: `docs/rules/engineering-handbook.md` rules prevail over historical service descriptions.
 - Zero `[NEEDS CLARIFICATION]` markers remain.
 - Specification is verified complete and ready for implementation planning via `/speckit-plan`.
