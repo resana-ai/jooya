@@ -1,14 +1,24 @@
-<p align="center"><img src="apps/web/public/reference/mark.svg" alt="Jooya" width="80" height="80"></p>
+<p align="center"><img src="apps/web/public/reference/mark.svg" alt="Jooya" width="64" height="64"></p>
 
 <h1 align="center">Jooya</h1>
 
-<p align="center"><strong>Prepare a personal application and decide exactly when it leaves.</strong></p>
+<p align="center"><strong>Write an application that sounds like you</strong></p>
+
+Jooya helps you judge whether an opening fits and draft a letter from your experience. Check each claim against the facts, edit the wording and decide whether to approve the draft or send it back for another pass.
 
 <p align="center">
-<a href="docs/guide/en/features.md"><img src="docs/guide/badges/features.svg" alt="12 feature guides" height="28"></a>
-<a href="docs/guide/en/interfaces.md"><img src="docs/guide/badges/interfaces.svg" alt="81 API operations" height="28"></a>
-<a href="docs/guide/en/agents.md"><img src="docs/guide/badges/agents.svg" alt="2 guided workflows" height="28"></a>
-<a href="docs/guide/en/deployment.md"><img src="docs/guide/badges/kubernetes.svg" alt="8 Kubernetes workloads" height="28"></a>
+<a href="docs/guide/en/features.md"><img src="docs/guide/badges/features.svg" alt="12 Guides" height="28"></a>
+<a href="docs/guide/en/interfaces.md#http-operations"><img src="docs/guide/badges/interfaces.svg" alt="81 API" height="28"></a>
+<a href="docs/guide/en/agents.md#registered-workflows"><img src="docs/guide/badges/agents.svg" alt="2 Workflows" height="28"></a>
+<a href="docs/guide/en/interfaces.md#mcp-tools"><img src="docs/guide/badges/tools.svg" alt="60 MCP tools" height="28"></a>
+<a href="docs/guide/en/deployment.md#deploy-kubernetes"><img src="docs/guide/badges/kubernetes.svg" alt="8 Workloads" height="28"></a>
+</p>
+
+<p align="center">
+<a href="DEVELOPMENT.md"><img src="docs/guide/badges/python.svg" alt="Python" height="28"></a>
+<a href="docs/guide/en/interfaces.md"><img src="docs/guide/badges/fastapi.svg" alt="FastAPI" height="28"></a>
+<a href="docs/architecture/system.json"><img src="docs/guide/badges/postgres.svg" alt="PostgreSQL" height="28"></a>
+<a href="docs/guide/en/index.md"><img src="docs/guide/badges/web.svg" alt="Next.js" height="28"></a>
 </p>
 
 <p align="center">
@@ -24,15 +34,23 @@
 </a>
 </p>
 
-A personal job agent that finds openings, prepares each application and waits for your approval before sending.
+**1** [Search for openings](docs/guide/en/features.md#topic-hunt) · **2** [Prepare and change a letter](docs/guide/en/features.md#topic-letter) · **3** [Approve or reject](docs/guide/en/features.md#topic-approve)
 
-[View a static illustration](docs/images/journey.png) · [Open the animated workflow](docs/images/journey.gif)
+### Inside Jooya
+
+Prepare a personal application and decide exactly when it leaves. A personal job agent that finds openings, prepares each application and waits for your approval before sending.
+
+[![Jooya home in dark mode](docs/images/resana-dark.png)](docs/guide/en/index.md)
 
 ## Start with a real task
 
 ### Write a letter for one specific opening
 
 Review a saved opening, compare the job description with a selected résumé and prepare a short application. Check the employer, recipient, document version and letter before making the final decision.
+
+![Jooya workspace in English](docs/images/workspace.png)
+
+### Follow the workflow
 
 <p align="center"><img src="docs/guide/figures/guide-hunt.svg" alt="Search for openings" width="624"></p>
 
@@ -42,14 +60,25 @@ Review a saved opening, compare the job description with a selected résumé and
 | 2 | [Prepare and change a letter](docs/guide/en/features.md#topic-letter) | Read the rewrite against your original. Restore the previous text if it adds a claim. |
 | 3 | [Approve or reject](docs/guide/en/features.md#topic-approve) | Check the application receipt after a lost response before trying to submit again. |
 
-![Jooya workspace in English](docs/images/workspace.png)
+**[Compare openings by fit and required skills.](docs/guide/en/features.md)**
+
+![Compare openings by fit and required skills.](docs/images/workflow.png)
 
 > [!TIP]
 > **An application has a separate delivery status.** Review the address, attached résumé and letter together. When you decline a proposal, return to the application history. Only a separate delivery receipt establishes that an approved application reached the next step.
 
 The first-party assistant can read and update settings and prepare application changes within its granted rights. Inspect the employer, chosen résumé, letter and destination before a send. Check delivery independently.
 
+**[Review a letter and its supporting facts before sending it yourself.](docs/guide/en/features.md)**
+
+![Review a letter and its supporting facts before sending it yourself.](docs/images/detail.png)
+
 ## AI agents and human review
+
+<p>
+<a href="docs/guide/en/agents.md"><img src="docs/guide/badges/copilot.svg" alt="AI assistant" height="28"></a>
+<a href="docs/guide/en/agents.md#access-and-effects"><img src="docs/guide/badges/permissions.svg" alt="Permissions" height="28"></a>
+</p>
 
 Open Copilot in the relevant account. Try this request against a record you can inspect.
 
@@ -121,6 +150,10 @@ Use the [interface inventory](docs/guide/en/interfaces.md) to identify the opera
 
 ## Install with Docker
 
+<p>
+<a href="docs/guide/en/deployment.md#deploy-docker"><img src="docs/guide/badges/docker.svg" alt="Docker Compose" height="28"></a>
+</p>
+
 Run these commands in a checkout of this repository with Docker, Compose v2 and Make available. Start Core and register the web callback and service credential. Set a fresh session secret. Reserve separate PostgreSQL and Valkey ports for this stack. Use a private draft and keep sending disabled while checking the approval screen.
 
 ```bash
@@ -140,6 +173,10 @@ docker compose logs --tail=60 web api chat agent apply
 [Deployment guide](docs/guide/en/deployment.md) · [First workflow](docs/guide/en/features.md) · [Developer setup](DEVELOPMENT.md)
 
 ## Kubernetes and Helm
+
+<p>
+<a href="docs/guide/en/deployment.md#deploy-kubernetes"><img src="docs/guide/badges/helm.svg" alt="Helm" height="28"></a>
+</p>
 
 <p align="center"><img src="docs/guide/figures/kubernetes.svg" alt="Jooya Helm chart and 8 workloads" width="624"></p>
 
@@ -178,6 +215,10 @@ Track chat, drafting and application delivery separately. On interruption, compa
 
 ## Ansible release checks
 
+<p>
+<a href="docs/guide/en/deployment.md#deploy-ansible"><img src="docs/guide/badges/ansible.svg" alt="Ansible" height="28"></a>
+</p>
+
 Use [the release playbook](deploy/ansible/release.yml) from the product checkout. The initial check leaves the cluster unchanged. Prepare an absolute, private values file for your target environment.
 
 ```bash
@@ -192,6 +233,13 @@ ansible-playbook -i localhost, deploy/ansible/release.yml --check
 [Review values, rollout and recovery](docs/guide/en/deployment.md) before enabling an install. Choose a single owner for a release. Check the existing state before switching tools.
 
 ## OpenTofu, Terraform and GitOps
+
+<p>
+<a href="docs/guide/en/deployment.md#deploy-infrastructure"><img src="docs/guide/badges/tofu.svg" alt="OpenTofu" height="28"></a>
+<a href="deploy/cloud/preview/main.tf"><img src="docs/guide/badges/terraform.svg" alt="Terraform" height="28"></a>
+<a href="docs/guide/en/deployment.md#deploy-vagrant"><img src="docs/guide/badges/vagrant.svg" alt="Vagrant" height="28"></a>
+<a href="docs/guide/en/deployment.md#deploy-flux"><img src="docs/guide/badges/flux.svg" alt="Flux GitOps" height="28"></a>
+</p>
 
 <p align="center"><img src="docs/guide/figures/infrastructure.svg" alt="OpenTofu, Helm and Terraform" width="624"></p>
 
@@ -213,13 +261,16 @@ The sample chart renders **30 Kubernetes objects** without test hooks. Open the 
 
 ### Verify a release from GitHub and GHCR
 
+<p>
+<a href="docs/releases.md"><img src="docs/guide/badges/ghcr.svg" alt="GHCR" height="28"></a>
+<a href=".github/workflows/release.yml"><img src="docs/guide/badges/signatures.svg" alt="Signatures" height="28"></a>
+</p>
+
 Before rolling out Jooya, match the signed container images to the Helm chart and Git commit. The [release guide](docs/releases.md) lists the image paths, checksums and verification commands.
 
 [Follow the release, VM and GitOps instructions](docs/guide/en/deployment.md) · [Explore the interactive guide](docs/explore.html#infrastructure)
 
 ## Explore the guides
-
-[![Jooya home in dark mode](docs/images/resana-dark.png)](docs/guide/en/index.md)
 
 [![Jooya interactive manual in dark mode](docs/images/manual-dark.png)](docs/explore.html)
 
