@@ -49,7 +49,7 @@ export default async function MySearchesPage({ params }: PageProps) {
                   <span className="block">
                     {search.is_active && search.days?.length ? t("when", { days: when, hour: f.digits(`${search.hour}:00`) }) : t("off")}
                     {" · "}
-                    {f.list([search.cities?.length ? f.list(search.cities) : null, criteria(`modes.${search.remote_preference}` as "modes.any"), search.min_salary ? t("from", { amount: f.money(search.min_salary) }) : null, search.daily_limit ? t("atMost", { n: search.daily_limit }) : null])}
+                    {f.list([search.cities?.length ? f.list(search.cities) : null, criteria(`modes.${search.remote_preference}` as "modes.any"), search.min_salary != null ? t("from", { amount: f.money(search.min_salary) }) : null, search.daily_limit ? t("atMost", { n: search.daily_limit }) : null])}
                   </span>
                 </>
               }

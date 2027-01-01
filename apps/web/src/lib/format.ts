@@ -4,7 +4,6 @@ import {
   formatNumber,
   formatPercent,
   formatTime,
-  formatToman,
   type Locale,
   localizeDigits,
 } from "@resana/ui/format";
@@ -16,9 +15,9 @@ export function formatter(locale: string) {
     locale: l,
     number: (value: number) => formatNumber(value, l),
     percent: (ratio: number | null | undefined, digits = 0) => (ratio == null ? "—" : formatPercent(ratio, l, digits)),
-    /** Rials (the API's integer money) → "۱۵٬۰۰۰٬۰۰۰ تومان". */
+    /** Keep the final rial visible, including for a saved pay rule. */
     money: (money: { amount: number } | number | null | undefined) =>
-      money == null ? "—" : formatToman(typeof money === "number" ? money : money.amount, l),
+      money == null ? "—" : `${formatNumber((typeof money === "number" ? money : money.amount) / 10, l)} ${l === "fa" ? "تومان" : "Toman"}`,
     date: (iso: string | null | undefined) => (iso ? formatDate(iso, l) : "—"),
     dateTime: (iso: string | null | undefined) => (iso ? formatDateTime(iso, l) : "—"),
     time: (iso: string | null | undefined) => (iso ? formatTime(iso, l) : "—"),

@@ -43,6 +43,7 @@ export function ActionForm<T>({
   success,
   onEdit,
   onSuccess,
+  onClearDraft,
   reset = false,
   keep = false,
   className,
@@ -58,6 +59,8 @@ export function ActionForm<T>({
   /** Toast after success when the action itself returns no message. */
   success?: string;
   onSuccess?: (result: Extract<ActionResult<T>, { ok: true }>) => void;
+  /** Clear an editor's own draft only when no new edits arrived while saving. */
+  onClearDraft?: () => void;
   /** Clear the inputs after success (note boxes, "add" forms). */
   reset?: boolean;
   /** Leave what was typed after success too, for a form the person comes back to. */
@@ -97,6 +100,7 @@ export function ActionForm<T>({
     if (result.ok) {
       setKey(crypto.randomUUID());
       onSuccess?.(result);
+      if (!hold.current && !editedAfterSubmit.current) onClearDraft?.();
     }
     return result;
   }, null);

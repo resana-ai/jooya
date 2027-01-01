@@ -1,3 +1,4 @@
+import { toLatinDigits } from "@resana/ui/format";
 import { ChevronDown } from "lucide-react";
 import { AppLink } from "./app-link";
 import { useLocale, useTranslations } from "next-intl";
@@ -8,7 +9,7 @@ import { huntStep } from "@/lib/view";
 /** The value of a rule as people read it: money in toman, the way of working by name. */
 export function ruleValue(rule: string | null | undefined, value: string | null | undefined, money: (rials: number) => string, mode: (name: string) => string): string {
   if (!value) return "";
-  if (rule?.endsWith("pay_below")) return money(Number(value));
+  if (rule?.endsWith("pay_below")) return money(Number(toLatinDigits(value)));
   return rule?.endsWith("mode") && ["remote", "hybrid", "on_site"].includes(value) ? mode(value) : value;
 }
 

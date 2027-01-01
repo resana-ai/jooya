@@ -22,7 +22,9 @@ export function SearchEditor({ search }: { search?: Saved }) {
   const criteria = useTranslations("criteria");
   const common = useTranslations("common");
   const f = formatter(useLocale());
-  const [draft, setDraft] = useState<Draft | undefined>(search);
+  // A saved search arrives again after a successful update. Only a new search has a local proposal.
+  const [proposal, setDraft] = useState<Draft>();
+  const draft = search ?? proposal;
   const sentence = useSentenceDraft();
   const [version, setVersion] = useState(0);
   const days = draft?.days?.length || search ? (draft?.days ?? []) : [5, 6, 0, 1, 2];
@@ -46,7 +48,7 @@ export function SearchEditor({ search }: { search?: Saved }) {
         action={saveSearch}
         onEdit={sentence.onEdit}
         success={common("saved")}
-        onSuccess={() => {
+        onClearDraft={() => {
           if (search) return;
           sentence.onSave();
           setDraft(undefined);

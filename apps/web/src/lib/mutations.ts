@@ -1,5 +1,6 @@
 "use server";
 
+import { toLatinDigits } from "@resana/ui/format";
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { getPathname } from "@/i18n/navigation";
@@ -9,7 +10,7 @@ import { call } from "./api/raw";
 import { reviewDecision } from "./approval-decision";
 import type { components } from "./api/schema";
 import { aiEnabled } from "./copilot";
-import { words } from "./form";
+import { latin, words } from "./form";
 
 type Schemas = components["schemas"];
 type Method = "POST" | "PUT" | "DELETE";
@@ -25,6 +26,24 @@ async function go(href: string): Promise<never> {
 
 // ---- what the person looks for
 
+/** Monthly pay in rials. Only an intentionally blank search field removes a floor. */
+function monthlyPay(form: FormData, field: "min_salary" | "value"): number | null | undefined {
+  const raw = text(form, field);
+  if (raw === undefined) return field === "min_salary" ? null : undefined;
+  // Validate groups before removing them. One tenth of a toman is exactly one rial.
+  const match = /^(\d+|\d{1,3}([,٬ \u00a0\u202f])\d{3}(?:\2\d{3})*)(?:[.٫](\d))?$/u.exec(toLatinDigits(raw));
+  if (!match) return undefined;
+  const rials = Number(latin(match[1]!)) * 10 + Number(match[3] ?? 0);
+  if (field === "value") return rials > 0 && rials <= 10 ** 12 ? rials : undefined;
+  return rials <= 10 ** 15 ? rials : undefined;
+}
+
+async function invalidPay(field: "min_salary" | "value") {
+  const t = await getTranslations("errors");
+  const detail = t(field === "value" ? "payRule" : "salaryFloor");
+  return { ok: false as const, error: { status: 422, title: t("invalid"), detail, fields: { [field]: detail } } };
+}
+
 const more = (form: FormData) => ({
   contract_types: list(form, "contract_types"),
   levels: list(form, "levels"),
@@ -32,20 +51,22 @@ const more = (form: FormData) => ({
 });
 
 const criteria = (form: FormData) => {
-  const toman = int(form, "min_salary");
+  const salary = monthlyPay(form, "min_salary");
+  if (salary === undefined) return undefined;
   return {
     target_roles: words(form, "target_roles"),
     cities: words(form, "cities"),
     remote_preference: text(form, "remote_preference") ?? "any",
-    // people write toman; the API keeps rials
-    min_salary: toman === undefined ? null : toman * 10,
+    min_salary: salary,
     salary_currency: "IRR",
   };
 };
 
 export async function start(form: FormData): Promise<ActionResult> {
+  const fields = criteria(form);
+  if (!fields) return invalidPay("min_salary");
   const result = await send("POST", "/v1/seekers/onboard", {
-    ...criteria(form),
+    ...fields,
     skills: words(form, "skills"),
     autonomy_level: text(form, "autonomy_level"),
     daily_cap: int(form, "daily_cap"),
@@ -57,7 +78,9 @@ export async function start(form: FormData): Promise<ActionResult> {
 }
 
 export async function saveCriteria(form: FormData): Promise<ActionResult> {
-  return send("PUT", "/v1/seekers/me/criteria", { ...criteria(form), ...more(form), min_match_score: int(form, "min_match_score") });
+  const fields = criteria(form);
+  if (!fields) return invalidPay("min_salary");
+  return send("PUT", "/v1/seekers/me/criteria", { ...fields, ...more(form), min_match_score: int(form, "min_match_score") });
 }
 
 export async function savePermission(form: FormData): Promise<ActionResult> {
@@ -225,13 +248,14 @@ export async function compareOffer(form: FormData): Promise<ActionResult> {
 // ---- searches, rules and what they did
 
 const searchBody = (form: FormData) => {
-  const toman = int(form, "min_salary");
+  const salary = monthlyPay(form, "min_salary");
+  if (salary === undefined) return undefined;
   return {
     name: text(form, "name") ?? null,
     target_roles: words(form, "target_roles"),
     cities: words(form, "cities"),
     remote_preference: text(form, "remote_preference") ?? "any",
-    min_salary: toman === undefined ? null : toman * 10,
+    min_salary: salary,
     min_match_score: int(form, "min_match_score") ?? 70,
     hour: int(form, "hour") ?? 8,
     days: list(form, "days").map(Number),
@@ -242,7 +266,9 @@ const searchBody = (form: FormData) => {
 };
 
 export async function saveSearch(form: FormData): Promise<ActionResult> {
-  return text(form, "id") ? send("PUT", `/v1/searches/${pathId(form, "id")}`, searchBody(form)) : send("POST", "/v1/searches", searchBody(form));
+  const body = searchBody(form);
+  if (!body) return invalidPay("min_salary");
+  return text(form, "id") ? send("PUT", `/v1/searches/${pathId(form, "id")}`, body) : send("POST", "/v1/searches", body);
 }
 
 export async function removeSearch(form: FormData): Promise<ActionResult> {
@@ -254,18 +280,25 @@ export async function readSearch(sentence: string): Promise<ActionResult<Schemas
 }
 
 export async function trySearch(form: FormData): Promise<ActionResult<Schemas["TrialResponse"]>> {
-  return send("POST", "/v1/searches/trial", searchBody(form), SLOW);
+  const body = searchBody(form);
+  if (!body) return invalidPay("min_salary");
+  return send("POST", "/v1/searches/trial", body, SLOW);
 }
 
 /** Pay is written in toman and kept in rials; the way of working has a list of its own. */
 const ruleBody = (form: FormData) => {
   const kind = text(form, "kind") ?? "";
-  if (kind === "pay_below") return { kind, value: String((int(form, "value") ?? 0) * 10) };
+  if (kind === "pay_below") {
+    const amount = monthlyPay(form, "value");
+    return amount == null ? undefined : { kind, value: String(amount) };
+  }
   return { kind, value: text(form, kind === "mode" ? "mode" : "value") ?? "" };
 };
 
 export async function saveRule(form: FormData): Promise<ActionResult> {
-  return text(form, "id") ? send("PUT", `/v1/rules/${pathId(form, "id")}`, { value: ruleBody(form).value }) : send("POST", "/v1/rules", ruleBody(form));
+  const body = ruleBody(form);
+  if (!body) return invalidPay("value");
+  return text(form, "id") ? send("PUT", `/v1/rules/${pathId(form, "id")}`, { value: body.value }) : send("POST", "/v1/rules", body);
 }
 
 export async function switchRule(form: FormData): Promise<ActionResult> {
@@ -281,7 +314,9 @@ export async function readRule(sentence: string): Promise<ActionResult<Schemas["
 }
 
 export async function tryRule(form: FormData): Promise<ActionResult<Schemas["TrialResponse"]>> {
-  return send("POST", "/v1/rules/trial", { rule: ruleBody(form), rule_id: text(form, "id") ?? null }, SLOW);
+  const rule = ruleBody(form);
+  if (!rule) return invalidPay("value");
+  return send("POST", "/v1/rules/trial", { rule, rule_id: text(form, "id") ?? null }, SLOW);
 }
 
 export async function readOpening(form: FormData): Promise<ActionResult> {

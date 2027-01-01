@@ -70,6 +70,8 @@
     "home": "Go to the home page",
     "invalid": "Fix the highlighted fields",
     "invalidField": "This value is not right",
+    "salaryFloor": "Enter 0 to 100,000,000,000,000 tomans with at most one decimal place, or leave the amount blank to remove the minimum.",
+    "payRule": "Enter a positive amount up to 100,000,000,000 tomans with at most one decimal place.",
     "codes": {
       "selection-expired": "You can undo a selection for seven days.",
       "unknown-selection": "This selection is no longer available.",

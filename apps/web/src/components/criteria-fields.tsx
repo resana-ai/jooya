@@ -68,9 +68,8 @@ export function CriteriaFields({ value, comma }: { value?: Criteria; comma: stri
           name="min_salary"
           label={t("salary")}
           hint={t("salaryHint")}
-          inputMode="numeric"
-          defaultValue={value?.min_salary ? f.number(Math.round(value.min_salary / 10)) : undefined}
-          maxLength={20}
+          inputMode="decimal"
+          defaultValue={value?.min_salary == null ? "" : f.number(value.min_salary / 10)}
         />
       </div>
     </>

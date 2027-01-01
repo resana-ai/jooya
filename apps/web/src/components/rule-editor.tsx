@@ -1,5 +1,6 @@
 "use client";
 
+import { toLatinDigits } from "@resana/ui/format";
 import { Save } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -24,7 +25,8 @@ export function RuleEditor({ rule }: { rule?: Rule }) {
   const t = useTranslations("rules");
   const modes = useTranslations("opportunities");
   const common = useTranslations("common");
-  const [draft, setDraft] = useState<Rule>(rule ?? EMPTY);
+  const [proposal, setDraft] = useState<Rule>(EMPTY);
+  const draft = rule ?? proposal;
   const sentence = useSentenceDraft();
   const [version, setVersion] = useState(0);
   const { kind } = draft;
@@ -36,11 +38,11 @@ export function RuleEditor({ rule }: { rule?: Rule }) {
     <div className="grid gap-5">
       {rule ? null : <Sentence key={sentence.version} form={sentence} label={t("sentence")} hint={t("sentenceHint")} read={readRule} onRead={(read) => load({ kind: read.kind, value: read.value ?? "" })} />}
       <ActionForm
-        key={version}
+        key={rule?.value ?? version}
         action={saveRule}
         onEdit={sentence.onEdit}
         success={common("saved")}
-        onSuccess={() => {
+        onClearDraft={() => {
           if (rule) return;
           sentence.onSave();
           load(EMPTY);
@@ -60,8 +62,8 @@ export function RuleEditor({ rule }: { rule?: Rule }) {
             key={kind}
             name="value"
             label={t(`values.${kind}`)}
-            defaultValue={kind === "pay_below" && draft.value ? String(Math.round(Number(draft.value) / 10)) : draft.value}
-            inputMode={kind === "pay_below" ? "numeric" : undefined}
+            defaultValue={kind === "pay_below" && draft.value ? String(Number(toLatinDigits(draft.value)) / 10) : draft.value}
+            inputMode={kind === "pay_below" ? "decimal" : undefined}
             dir={kind === "pay_below" ? "ltr" : "auto"}
             maxLength={120}
             required
