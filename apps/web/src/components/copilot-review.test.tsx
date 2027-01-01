@@ -57,9 +57,13 @@ it.each(["fa", "en"])("previews ordered, read-only workflows before opening Core
   };
   checkTitle();
   expect(screen.getAllByRole("listitem")).toHaveLength(2);
+  // The first read includes all statuses. Only the matches have a seven-day window.
+  expect(preview).toHaveTextContent(locale === "fa" ? "۲۰ درخواست اخیر، شامل پیش‌نویس‌ها و درخواست‌های لغوشده" : "20 recent applications, including drafts and cancellations");
+  expect(preview).toHaveTextContent(locale === "fa" ? "۱۰ فرصت پیشنهادی از ۷ روز گذشته" : "10 matches from the last 7 days");
   await user.selectOptions(chooser, "job_search");
   checkTitle();
   expect(read().searchParams.get("playbook")).toBe("job_search");
   expect(screen.getAllByRole("listitem")).toHaveLength(3);
+  expect(preview).not.toHaveTextContent(locale === "fa" ? "۷ روز گذشته" : "last 7 days");
   expect(screen.queryByRole("button")).toBeNull();
 });

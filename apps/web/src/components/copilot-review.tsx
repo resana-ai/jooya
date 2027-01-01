@@ -10,11 +10,11 @@ type Lang = "en" | "fa";
 export const playbooks = [
   {
     id: "jooya_applications",
-    en: "Check applications waiting for me",
-    fa: "بررسی درخواست‌های منتظر من",
+    en: "Review my applications and matches",
+    fa: "مرور درخواست‌ها و فرصت‌های پیشنهادی من",
     steps: [
-      { en: "Jooya · My applications", fa: "جویا · درخواست‌های من" },
-      { en: "Jooya · Openings it found", fa: "جویا · فرصت‌های یافته‌شده" },
+      { en: "Jooya · Up to 20 recent applications, including drafts and cancellations", fa: "جویا · حداکثر ۲۰ درخواست اخیر، شامل پیش‌نویس‌ها و درخواست‌های لغوشده" },
+      { en: "Jooya · Up to 10 matches from the last 7 days", fa: "جویا · حداکثر ۱۰ فرصت پیشنهادی از ۷ روز گذشته" },
     ],
   },
   {
