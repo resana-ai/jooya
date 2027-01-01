@@ -6,7 +6,7 @@ import { NativeSelect } from "@resana/ui/select";
 import { Search, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useEffectEvent, useOptimistic, useState, useTransition } from "react";
 import { usePathname, useRouter } from "@/i18n/navigation";
 
 export interface FilterSelect {
@@ -21,41 +21,51 @@ export interface FilterSelect {
  */
 export function FilterBar({ search, selects = [] }: { search?: string; selects?: FilterSelect[] }) {
   const t = useTranslations("common");
-  const params = useSearchParams();
+  const incoming = useSearchParams();
+  const address = incoming.toString();
+  const [chosen, chooseAddress] = useOptimistic(address);
+  const params = new URLSearchParams(chosen);
   const pathname = usePathname();
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [q, setQ] = useState(params.get("q") ?? "");
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const [field, setField] = useState({ address, q: incoming.get("q") ?? "", typing: false, requested: null as string | null });
+  // An incoming saved search or history entry replaces the draft. An answer
+  // to our own navigation must leave any newer keystrokes alone.
+  if (field.address !== address) {
+    setField(field.requested === address
+      ? { ...field, address, requested: null }
+      : { address, q: incoming.get("q") ?? "", typing: false, requested: null });
+  }
+  const { q, typing } = field;
 
   const push = (changes: Record<string, string>) => {
-    const next = new URLSearchParams(params.toString());
+    const next = new URLSearchParams(chosen);
     for (const [key, value] of Object.entries(changes)) {
       if (value) next.set(key, value);
       else next.delete(key);
     }
     next.delete("cursor");
     const query = next.toString();
-    start(() => router.replace(`${pathname}${query ? `?${query}` : ""}` as never, { scroll: false }));
+    setField({ address, q: changes.q ?? q, typing: false, requested: query });
+    start(() => {
+      chooseAddress(query);
+      return router.replace(`${pathname}${query ? `?${query}` : ""}` as never, { scroll: false });
+    });
   };
 
-  // Debounce typing only. A reset must not start another search with the
-  // previous URL while the first navigation is still loading.
-  const typeQuery = (value: string) => {
-    setQ(value);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => push({ q: value }), 350);
-  };
+  const searchNow = useEffectEvent(() => push({ q }));
+  useEffect(() => {
+    if (!typing) return;
+    const timer = setTimeout(() => searchNow(), 350);
+    return () => clearTimeout(timer);
+  }, [q, typing]);
+
   const choose = (name: string, value: string) => {
-    clearTimeout(timer.current);
     push(search === undefined ? { [name]: value } : { [name]: value, q });
   };
 
   const dirty = Boolean(params.get("q") || selects.some((select) => params.get(select.name)));
   const clear = () => {
-    clearTimeout(timer.current);
-    setQ("");
     push({ q: "", ...Object.fromEntries(selects.map((select) => [select.name, ""])) });
   };
 
@@ -71,7 +81,7 @@ export function FilterBar({ search, selects = [] }: { search?: string; selects?:
           <Input
             type="search"
             value={q}
-            onChange={(event) => typeQuery(event.target.value)}
+            onChange={(event) => setField({ ...field, q: event.target.value, typing: true })}
             placeholder={search}
             aria-label={search || t("search")}
             className="ps-9"
