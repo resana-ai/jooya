@@ -17,7 +17,7 @@ import type { Answer } from "./letter-decision";
 const MOST = 10;
 
 /** The questions of the employer's form. Each answer is read, changed and approved on its own. */
-export function Answers({ id, answers, onChange, onStale, modelEnabled, language, facts, disabled, busy, start }: {
+export function Answers({ id, answers, onChange, onStale, onRemovalUnknown, modelEnabled, language, facts, disabled, busy, start }: {
   id: string;
   answers: Answer[];
   onChange: Dispatch<SetStateAction<Answer[]>>;
@@ -26,12 +26,14 @@ export function Answers({ id, answers, onChange, onStale, modelEnabled, language
   disabled: boolean;
   modelEnabled: boolean;
   onStale: () => void;
+  onRemovalUnknown: () => void;
   busy: boolean;
   start: (action: () => Promise<void>) => void;
 }) {
   const t = useTranslations("answers");
   const locale = useLocale() === "en" ? "en" : "fa";
   const [questions, setQuestions] = useState("");
+  const [removing, setRemoving] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<"manual" | "silent" | null>(null);
   const accepted = useRef(new Map<string, { prior: Answer; text: string }>());
   const asked = [...new Set(questions.split("\n").map((q) => q.trim().replace(/\s+/g, " ")).filter(Boolean))];
@@ -39,6 +41,27 @@ export function Answers({ id, answers, onChange, onStale, modelEnabled, language
   const invalid = total > MOST || asked.some((q) => q.length < 3 || q.length > 300);
   const set = (one: string, change: Partial<Answer>) => onChange((current) => current.map((a) => (a.id === one ? { ...a, ...change } : a)));
   const fail = (error: { title: string; detail?: string | null }) => toast({ title: error.title, description: error.detail ?? undefined, tone: "danger" });
+  function remove(answerId: string) {
+    // A successful removal drops this row. Keep it available to copy, but don't
+    // accept edits which would disappear when the pending response arrives.
+    setRemoving(answerId);
+    start(async () => {
+      try {
+        const result = await removeQuestion(id, answerId);
+        if (result.ok) {
+          accepted.current.delete(answerId);
+          onChange((current) => current.filter((other) => other.id !== answerId));
+        } else if (result.error.status === 404 || result.error.status === 409) onStale();
+        else if (result.error.status === 408 || result.error.status >= 500) onRemovalUnknown();
+        else fail(result.error);
+      } catch (error) {
+        unstable_rethrow(error);
+        onRemovalUnknown();
+      } finally {
+        setRemoving(null);
+      }
+    });
+  }
   const request = (requested: string[], mode: "manual" | "suggest" | "retry") =>
     start(async () => {
       try {
@@ -104,7 +127,7 @@ export function Answers({ id, answers, onChange, onStale, modelEnabled, language
           {answers.map((a) => (
             <li key={a.id} className="grid gap-2">
               <Field label={<bdi className="wrap-anywhere">{a.question}</bdi>} hint={t(a.answer?.trim() ? `by.${a.by ?? "person"}` : "yourself")}>
-                <Textarea dir="auto" rows={3} maxLength={1000} value={a.answer ?? ""} readOnly={disabled} onChange={(event) => set(a.id, { answer: event.target.value, by: "person", ...(event.target.value.trim() ? {} : { send: false }) })} />
+                <Textarea dir="auto" rows={3} maxLength={1000} value={a.answer ?? ""} readOnly={disabled || removing === a.id} onChange={(event) => set(a.id, { answer: event.target.value, by: "person", ...(event.target.value.trim() ? {} : { send: false }) })} />
               </Field>
               {modelEnabled && !disabled && !a.answer?.trim() ? (
                 <Button
@@ -121,7 +144,7 @@ export function Answers({ id, answers, onChange, onStale, modelEnabled, language
                   {t("retry")}
                 </Button>
               ) : null}
-              {modelEnabled && !disabled && facts && a.answer?.trim() ? (
+              {modelEnabled && !disabled && removing !== a.id && facts && a.answer?.trim() ? (
                 <RefineText product="jooya" surface="answer" locale={locale} read={() => a.answer ?? ""} write={(answer) => {
                   if (!answer.trim() || answer.length > 1000) {
                     fail({ title: t("invalidSuggestion") });
@@ -139,7 +162,7 @@ export function Answers({ id, answers, onChange, onStale, modelEnabled, language
               ) : null}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="inline-flex min-h-[44px] items-center gap-2 text-sm">
-                  <input type="checkbox" checked={a.send ?? false} disabled={disabled || !a.answer?.trim()} onChange={(event) => set(a.id, { send: event.target.checked })} className="size-4 accent-[var(--fg)]" />
+                  <input type="checkbox" checked={a.send ?? false} disabled={disabled || removing === a.id || !a.answer?.trim()} onChange={(event) => set(a.id, { send: event.target.checked })} className="size-4 accent-[var(--fg)]" />
                   {t("send")}
                 </label>
                 <Button
@@ -147,14 +170,7 @@ export function Answers({ id, answers, onChange, onStale, modelEnabled, language
                   size="sm"
                   className="min-h-[44px]"
                   disabled={disabled || busy}
-                  onClick={() =>
-                    start(async () => {
-                      const result = await removeQuestion(id, a.id);
-                      if (result.ok) onChange((current) => current.filter((other) => other.id !== a.id));
-                      else if (result.error.status === 409) onStale();
-                      else fail(result.error);
-                    })
-                  }
+                  onClick={() => remove(a.id)}
                 >
                   <Trash2 aria-hidden /> {t("remove")}
                 </Button>

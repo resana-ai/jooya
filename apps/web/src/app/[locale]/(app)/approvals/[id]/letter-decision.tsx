@@ -82,7 +82,7 @@ export function LetterDecision({ id, confirm, letter, employer, role, modelEnabl
   };
   const [language, setLanguage] = useState<"fa" | "en">(/[؀-ۿ]/.test(letter) ? "fa" : "en");
   const [hours, setHours] = useState("");
-  const [outcome, setOutcome] = useState<"unknown" | "conflict" | "stale" | null>(null);
+  const [outcome, setOutcome] = useState<"unknown" | "conflict" | "stale" | "removalUnknown" | null>(null);
   const check = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (outcome) check.current?.focus();
@@ -188,7 +188,7 @@ export function LetterDecision({ id, confirm, letter, employer, role, modelEnabl
         {incomplete ? <Alert tone="warning" role="alert">{t("rewriteIncomplete")}</Alert> : null}
         {source ? <p role="status" className="text-sm text-muted">{t(source)}</p> : null}
       </section>
-      {kind === "application" ? <Answers id={id} answers={answers} onChange={setAnswers} onStale={() => setOutcome("stale")} modelEnabled={modelEnabled} start={startAnswers} busy={updatingAnswers} language={language} facts={facts} disabled={paused || writing || !!outcome} /> : null}
+      {kind === "application" ? <Answers id={id} answers={answers} onChange={setAnswers} onStale={() => setOutcome("stale")} onRemovalUnknown={() => setOutcome("removalUnknown")} modelEnabled={modelEnabled} start={startAnswers} busy={updatingAnswers} language={language} facts={facts} disabled={paused || writing || !!outcome} /> : null}
       <section className="grid gap-4 rounded-card border border-line bg-surface p-5 sm:p-6" aria-label={t("decision")}>
         {direct ? (
           <div className="grid gap-2 text-sm">
@@ -212,7 +212,7 @@ export function LetterDecision({ id, confirm, letter, employer, role, modelEnabl
         {answers.length && kind === "application" ? <p className="text-sm text-muted">{t(long ? "tooLong" : "together", { n: f.number(size), max: f.number(LIMIT) })}</p> : null}
         {outcome ? (
           <Alert tone="warning" title={t(outcome === "unknown" ? "checkStatus" : "reviewChanged")}>
-            <p>{t(outcome === "stale" ? "draftChangedBody" : outcome === "conflict" ? "reviewChangedBody" : "checkBody")}</p>
+            <p>{t(outcome === "removalUnknown" ? "removalUnknownBody" : outcome === "stale" ? "draftChangedBody" : outcome === "conflict" ? "reviewChangedBody" : "checkBody")}</p>
             <Button className="mt-3" ref={check} variant="outline" onClick={() => window.location.reload()}>{t("checkButton")}</Button>
           </Alert>
         ) : <div className="flex flex-wrap gap-2">

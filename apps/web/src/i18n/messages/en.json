@@ -392,6 +392,7 @@
     "incompleteReview": "Some review details are missing. Nothing changed. Reopen the letter before you decide.",
     "reviewChanged": "Check the latest review",
     "draftChangedBody": "The application details changed while you were editing. Your text is still here. Copy the edits you want to keep, then reload to review the latest version before deciding.",
+    "removalUnknownBody": "Jooya couldn’t confirm whether the question was removed. Copy any edits you want to keep, then reload to check which answers are still in the letter.",
     "reviewChangedBody": "Jooya couldn’t apply this decision. The letter or its status may have changed. Copy any edits you want to keep before reloading.",
     "checkBody": "Jooya didn’t confirm your decision. Copy any edits you want to keep, then check the status. This won’t send another request.",
     "checkButton": "Check application status",
