@@ -20,6 +20,16 @@ describe("messages", () => {
     expect(Object.keys(persian).sort()).toEqual(Object.keys(english).sort());
   });
 
+  it("describes the delivery method without claiming a draft was already sent", () => {
+    for (const messages of [en, fa]) {
+      expect(messages.applications.how).toBe(messages.approvals.how);
+      expect(messages.applications.viaYou).toBe(messages.approvals.viaYou);
+      expect(messages.applications.viaYou).not.toBe(messages.applications.sentByYou);
+    }
+    expect(en.applications.how).not.toMatch(/\bsent\b/i);
+    expect(en.applications.viaResana).not.toMatch(/\bsent\b/i);
+  });
+
   it("have no empty text", () => {
     expect(Object.entries({ ...english }).filter(([, text]) => text.trim() === "")).toEqual([]);
     expect(Object.entries({ ...persian }).filter(([, text]) => text.trim() === "")).toEqual([]);
