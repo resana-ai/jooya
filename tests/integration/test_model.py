@@ -78,6 +78,34 @@ async def test_a_draft_that_claims_more_is_refused(api, core, card):
     assert (got.status_code, got.json()["code"]) == (422, "draft-refused")
 
 
+@pytest.mark.parametrize(
+    ("language", "word", "candidate"),
+    [("en", "English", GOOD_EN + "\n[Your name]"), ("fa", "Persian", GOOD + "\n[نام شما]")],
+)
+async def test_plain_letter_asks_for_a_complete_ending_and_refuses_name_slots(
+    api, db, core, card, language, word, candidate
+):
+    style = {"length": "short", "tone": "warm"}
+    assert (await api.put("/v1/seekers/me/letters", json=style, headers=bearer(ME))).is_success
+    [before] = await rows(db, ApplicationPackage)
+    core.answer = candidate
+    got = await api.post(
+        f"/v1/approvals/{card}/draft", json={"language": language}, headers=bearer(ME)
+    )
+    assert (got.status_code, got.json()["code"]) == (422, "draft-refused")
+    assert "letter" not in got.json()
+    [asked] = core.called("POST", "/ai/openai")
+    system, data = asked["messages"]
+    instructions = system["content"]
+    assert asked["model"] == "smart" and system["role"] == "system"
+    assert word in instructions and "warm" in instructions and "35 to 70" in instructions
+    assert "JOB title" in instructions and "detail from FACTS" in instructions
+    assert "thank" in instructions.lower() and "signature" in instructions
+    assert "Python" not in instructions and "Python" in data["content"]
+    [after] = await rows(db, ApplicationPackage)
+    assert after.cover_letter == before.cover_letter and not core.called("POST", "/applications")
+
+
 async def test_manual_questions_never_use_quota_sources_or_ai(api, db, core, card, monkeypatch):
     from jooya_api.routes import approvals
 

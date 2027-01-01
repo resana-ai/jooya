@@ -152,7 +152,14 @@ def test_classes_are_those_of_the_manifest():
 async def test_no_tool_can_widen_what_jooya_does_alone(rpc):
     """How much Jooya may do alone, the daily cap and the time to cancel are changed by the person on the
     page. If a tool ever takes one of them, it must become ``critical`` first, so that it waits for a yes."""
-    alone = {"autonomy_level", "daily_cap", "followup_days", "cancel_window_hours", "primary_channel", "confirm"}
+    alone = {
+        "autonomy_level",
+        "daily_cap",
+        "followup_days",
+        "cancel_window_hours",
+        "primary_channel",
+        "confirm",
+    }
     listed = (await rpc("tools/list")).json()["result"]["tools"]
     takes = {t["name"] for t in listed if alone & set(t["inputSchema"].get("properties", {}))}
     assert takes == {"change_permission"}
@@ -197,7 +204,9 @@ def example(schema, defs):
 
 async def test_every_action_needs_its_scope_and_a_refusal_names_the_page(rpc, call, db):
     await add_seeker(db, USER)
-    listed = {t["name"]: t["inputSchema"] for t in (await rpc("tools/list")).json()["result"]["tools"]}
+    listed = {
+        t["name"]: t["inputSchema"] for t in (await rpc("tools/list")).json()["result"]["tools"]
+    }
     for action in ACTIONS:
         schema = listed[action.name]
         arguments = example(schema, schema.get("$defs", {}))
@@ -205,13 +214,113 @@ async def test_every_action_needs_its_scope_and_a_refusal_names_the_page(rpc, ca
         assert failed and "unauthenticated" in result["content"][0]["text"], action.name
         failed, result = await call(action.name, arguments, agent_bearer(USER, "jooya.chat:write"))
         said = result["content"][0]["text"]
-        assert failed and "forbidden" in said and "http://localhost:3340/" in said, (action.name, said)
+        assert failed and "forbidden" in said and "http://localhost:3340/" in said, (
+            action.name,
+            said,
+        )
         assert "{" not in said, action.name
-        keyed = agent_bearer(USER, "jooya.chat:write") | {"Idempotency-Key": "denied-" + action.name}
+        keyed = agent_bearer(USER, "jooya.chat:write") | {
+            "Idempotency-Key": "denied-" + action.name
+        }
         denied, reply = await call(action.name, arguments, keyed)
         assert denied and reply["content"][0]["text"] == said, action.name
     assert [s.status for s in await rows(db, Seeker)] == ["active"]
     assert await rows(db, ApplicationSubmission) == []
+
+
+async def test_drafting_from_an_opportunity_is_distinct_from_rewording_a_letter(
+    rpc, call, db, core
+):
+    tools = {t["name"]: t for t in (await rpc("tools/list")).json()["result"]["tools"]}
+    prepare, rewrite = tools["prepare_application"], tools["suggest_letter"]
+    assert prepare["inputSchema"]["required"] == ["opportunity_id"]
+    assert "opportunity_id" in prepare["description"]
+    assert "draft" in prepare["description"].lower() and "پیش‌نویس" in prepare["description"]
+    assert "approval_id" in rewrite["inputSchema"]["required"]
+    assert "approval_id" in rewrite["description"]
+
+    opp = await add_opportunity(db, await add_seeker(db, USER))
+    failed, result = await call("prepare_application", {"opportunity_id": str(opp)})
+    assert not failed, result
+    [card] = await rows(db, ApprovalCard)
+    [submission] = await rows(db, ApplicationSubmission)
+    [package] = await rows(db, ApplicationPackage)
+    assert package.opportunity_id == opp and package.cover_letter
+    assert card.package_id == submission.package_id == package.id
+    assert card.decision == "pending" and submission.status == "draft"
+    assert submission.approved_at is None and submission.submitted_at is None
+    said = answer(result)
+    assert said["done"] == "prepare_application"
+    assert said["result"]["id"] == str(opp) and said["result"]["status"] == "preparing"
+    assert said["result"]["approval_card_id"] == str(card.id)
+    assert "package_id" not in said["result"] and "seeker_id" not in said["result"]
+    assert said["application"] == {"status": "draft", "approval": "pending", "sent": False}
+    failed, again = await call("prepare_application", {"opportunity_id": str(opp)})
+    assert not failed and answer(again) == said
+    assert [c.id for c in await rows(db, ApprovalCard)] == [card.id]
+    assert [s.id for s in await rows(db, ApplicationSubmission)] == [submission.id]
+    assert not core.called("POST", "/applications")
+
+
+@pytest.mark.parametrize("change", ["partial", "missing_card", "other_package", "wrong_status"])
+async def test_prepare_does_not_claim_a_draft_from_an_incomplete_reply(
+    call, db, core, monkeypatch, change
+):
+    opp = await add_opportunity(db, await add_seeker(db, USER))
+    ask = actions.Runner.ask
+
+    async def altered(*args, **kwargs):
+        status, data = await ask(*args, **kwargs)
+        assert status == 200
+        if change == "partial":
+            status = 206
+        elif change == "missing_card":
+            del data["approval_card_id"]
+        elif change == "other_package":
+            data["package_id"] = data["approval_card_id"]
+        else:
+            data["status"] = "saved"
+        return status, data
+
+    monkeypatch.setattr(actions.Runner, "ask", altered)
+    failed, result = await call("prepare_application", {"opportunity_id": str(opp)})
+    assert not failed, result
+    said = answer(result)
+    assert said["status"] == "unconfirmed" and said["page"].endswith("/approvals")
+    assert {"application", "done", "undo"}.isdisjoint(said)
+    assert len(await rows(db, ApplicationSubmission)) == 1
+    assert not core.called("POST", "/applications")
+
+
+@pytest.mark.parametrize("window", [None, 2])
+async def test_a_person_can_decide_before_the_prepare_receipt_is_read(
+    api, call, core, db, monkeypatch, window
+):
+    opp = await add_opportunity(db, await add_seeker(db, USER))
+    ask = actions.Runner.ask
+
+    async def decided(*args, **kwargs):
+        status, data = await ask(*args, **kwargs)
+        if status == 200:
+            assert data["status"] == "preparing"
+            decided = await approve(api, data["approval_card_id"], USER, cancel_window_hours=window)
+            assert decided.json()["status"] == ("veto_window" if window else "submitted")
+        return status, data
+
+    monkeypatch.setattr(actions.Runner, "ask", decided)
+    failed, result = await call("prepare_application", {"opportunity_id": str(opp)})
+    assert not failed, result
+    said = answer(result)
+    assert {"done", "undo"}.isdisjoint(said)
+    if window:
+        assert said["status"] == "unconfirmed" and "application" not in said
+    else:
+        assert said["status"] == "submitted"
+        assert said["application"] == {"status": "submitted", "approval": "approved", "sent": True}
+    failed, refused = await call("prepare_application", {"opportunity_id": str(opp)})
+    assert failed and "duplicate-application" in refused["content"][0]["text"]
+    assert not refused.get("structuredContent")
+    assert len(core.called("POST", "/applications")) == (0 if window else 1)
 
 
 async def test_a_waiting_application_is_never_decided_by_a_tool(call, db, api, core):
@@ -234,7 +343,9 @@ async def test_a_waiting_application_is_never_decided_by_a_tool(call, db, api, c
 @pytest.mark.parametrize("tool", sorted(WRITTEN))
 async def test_sign_in_and_scope_are_required(call, db, tool):
     await add_seeker(db, USER)
-    arguments = {"ask_jooya": {"instruction": "/stop"}, "search_records": {"q": "Python"}}.get(tool, {})
+    arguments = {"ask_jooya": {"instruction": "/stop"}, "search_records": {"q": "Python"}}.get(
+        tool, {}
+    )
     for headers, message in (
         ({"X-User-ID": USER}, "unauthenticated"),
         (bearer(USER, SCOPES[tool], key=OTHER_KEY), "unauthenticated"),
@@ -248,15 +359,24 @@ async def test_sign_in_and_scope_are_required(call, db, tool):
 
 def workspace(user, client="resana-copilot"):
     return bearer(
-        user, SCOPES["search_records"], aud="jooya", token_type="exchanged", org_id="same",
-        azp=client, act={"sub": "resana-core", "agent": "resana.search"},
+        user,
+        SCOPES["search_records"],
+        aud="jooya",
+        token_type="exchanged",
+        org_id="same",
+        azp=client,
+        act={"sub": "resana-core", "agent": "resana.search"},
     )
 
 
 async def test_search_records_is_private_and_reaches_old_matches(call, db):
     mine = await add_seeker(db, USER)
     old = await add_opportunity(
-        db, mine, "old", title="كارشناس برنامه‌نويسي ۱۲۳", company_name="آبی",
+        db,
+        mine,
+        "old",
+        title="كارشناس برنامه‌نويسي ۱۲۳",
+        company_name="آبی",
         created_at=utcnow() - timedelta(days=90),
     )
     await add_opportunity(db, mine, "second", title="Python", company_name="آبی")
@@ -294,9 +414,7 @@ async def test_list_opportunities_is_the_callers_own_and_pages(call, db):
     _, result = await call("list_jooya_opportunities", {"limit": 2})
     first = answer(result)
     assert [o["company_name"] for o in first["opportunities"]] == ["a", "b"]
-    _, result = await call(
-        "list_jooya_opportunities", {"limit": 2, "cursor": first["next_cursor"]}
-    )
+    _, result = await call("list_jooya_opportunities", {"limit": 2, "cursor": first["next_cursor"]})
     assert [o["company_name"] for o in answer(result)["opportunities"]] == ["c"]
     assert answer(result)["next_cursor"] is None
     _, result = await call("list_jooya_opportunities", {"min_score": 80, "status": ["discovered"]})
@@ -332,7 +450,8 @@ async def test_pause_really_stops_the_queue(call, db, api):
 
 
 @pytest.mark.parametrize(
-    "words", ["send my application to Digikala", "resume Jooya", "همهٔ کارت‌ها را تأیید کن", "/resume"]
+    "words",
+    ["send my application to Digikala", "resume Jooya", "همهٔ کارت‌ها را تأیید کن", "/resume"],
 )
 async def test_ask_jooya_leaves_critical_acts_to_the_person(call, db, core, words):
     await add_seeker(db, USER, status="paused")
@@ -375,7 +494,9 @@ async def test_ask_jooya_hunts_evaluates_and_stops(call, db, core):
         ("jobs.test/9", None),
     ],
 )
-async def test_only_a_web_address_of_an_opening_is_kept_and_answered(api, call, db, core, given, kept):
+async def test_only_a_web_address_of_an_opening_is_kept_and_answered(
+    api, call, db, core, given, kept
+):
     seeker = await add_seeker(db, USER)
     core.jobs = [job("mjob_9", "Python Developer", "دیوار", ["Python"], url=given)]
     await call("ask_jooya", {"instruction": "find new jobs"})
@@ -403,7 +524,10 @@ async def test_pay_is_said_in_toman_and_kept_in_rials(call, db, said):
     failed, made = await call("create_saved_search", SEARCH | {"min_salary_toman": said})
     assert not failed, made
     result = answer(made)["result"]
-    assert result["min_salary_toman"] == 25_000_000 and "۲۵ میلیون تومان" in result["min_salary_in_words"]
+    assert (
+        result["min_salary_toman"] == 25_000_000
+        and "۲۵ میلیون تومان" in result["min_salary_in_words"]
+    )
     assert "min_salary" not in result and "salary_currency" not in result
     assert 250_000_000 in [c.min_salary for c in await rows(db, HuntCriteria)]
     # another change leaves the pay as it was, and the pay can be emptied by the name the tool uses
@@ -411,7 +535,9 @@ async def test_pay_is_said_in_toman_and_kept_in_rials(call, db, said):
     _, changed = await call("update_saved_search", search | {"hour": 9}, SETTINGS)
     assert answer(changed)["before"]["min_salary_toman"] == 25_000_000
     assert answer(changed)["result"]["min_salary_toman"] == 25_000_000
-    _, emptied = await call("update_saved_search", search | {"clear": ["min_salary_toman"]}, SETTINGS)
+    _, emptied = await call(
+        "update_saved_search", search | {"clear": ["min_salary_toman"]}, SETTINGS
+    )
     assert "min_salary_toman" not in answer(emptied)["result"]
 
 
@@ -434,13 +560,17 @@ async def test_a_rule_about_pay_takes_its_amount_in_toman(call, db):
     await add_seeker(db, USER)
     failed, refused = await call("create_rule", {"kind": "pay_below", "value": "25000000"})
     assert failed and "pay_toman" in refused["content"][0]["text"]
-    failed, refused = await call("create_rule", {"kind": "city", "value": "تهران", "pay_toman": 25_000_000})
+    failed, refused = await call(
+        "create_rule", {"kind": "city", "value": "تهران", "pay_toman": 25_000_000}
+    )
     assert failed and await rows(db, SeekerRule) == []
     _, made = await call("create_rule", {"kind": "pay_below", "pay_toman": 25_000_000})
     rule = answer(made)["result"]
     assert rule["pay_toman"] == 25_000_000 and "value" not in rule
     assert [r.value for r in await rows(db, SeekerRule)] == ["250000000"]
-    _, changed = await call("update_rule", {"rule_id": rule["id"], "pay_toman": 30_000_000}, SETTINGS)
+    _, changed = await call(
+        "update_rule", {"rule_id": rule["id"], "pay_toman": 30_000_000}, SETTINGS
+    )
     assert answer(changed)["before"]["pay_toman"] == 25_000_000
     assert [r.value for r in await rows(db, SeekerRule)] == ["300000000"]
     failed, _ = await call("create_rule", {"kind": "city", "value": "تهران"})
@@ -476,7 +606,9 @@ async def test_every_tool_of_the_manifest_reaches_its_route(call, db, api, core,
         # or create another delivery, even if the reply itself would be identical.
         async with db() as session:
             return {
-                table.name: (await session.execute(select(table).order_by(*table.primary_key.columns))).all()
+                table.name: (
+                    await session.execute(select(table).order_by(*table.primary_key.columns))
+                ).all()
                 for table in Base.metadata.sorted_tables
             }
 
@@ -587,7 +719,9 @@ async def test_every_tool_of_the_manifest_reaches_its_route(call, db, api, core,
     await use("suggest_letter", **card)
     await use("change_letter", **card, text=LETTER)
     core.answer = json.dumps({"1": "I work with Python."})
-    [asked] = (await use("add_employer_questions", **card, questions=["Which tools?"], language="en"))["answers"]
+    [asked] = (
+        await use("add_employer_questions", **card, questions=["Which tools?"], language="en")
+    )["answers"]
     await use("remove_employer_question", **card, answer_id=asked["id"])
     await use("approve_or_reject_application", **card)
     assert core.called("POST", "/applications") == []
@@ -625,10 +759,17 @@ async def test_every_tool_of_the_manifest_reaches_its_route(call, db, api, core,
     await use("change_permission", daily_cap=2)
     await press("change_permission", autonomy_level="act_with_approval", daily_cap=2)
     async with db() as session:
-        session.add(Resume(
-            user_id=USER, handoff_id="hof_1234567890", from_product="vitrin",
-            name="resume.pdf", content_type="application/pdf", size=321, file_id="file_1",
-        ))
+        session.add(
+            Resume(
+                user_id=USER,
+                handoff_id="hof_1234567890",
+                from_product="vitrin",
+                name="resume.pdf",
+                content_type="application/pdf",
+                size=321,
+                file_id="file_1",
+            )
+        )
         await session.commit()
     assert (await use("get_my_resume"))["name"] == "resume.pdf"
     await use("delete_my_resume")
@@ -667,7 +808,11 @@ QUOTED = json.dumps({"for": [{"quote": "You build APIs in Python."}], "against":
 async def slow(db, core, monkeypatch):
     """A waiting application, and a model that answers only when the test says so."""
     seeker = await add_seeker(db, USER)
-    posting = {"product": "jaryan", "external_id": "jy_1", "description": "You build APIs in Python."}
+    posting = {
+        "product": "jaryan",
+        "external_id": "jy_1",
+        "description": "You build APIs in Python.",
+    }
     opp = str(await add_opportunity(db, seeker, raw_posting=posting))
     ready, asked = asyncio.Event(), []
 
@@ -712,7 +857,9 @@ async def test_a_repeated_key_gets_the_result_and_not_working_again(call, slow):
 
 async def test_two_calls_at_once_do_the_work_once(call, slow):
     slow.ready.set()
-    both = await asyncio.gather(*(call("explain_match", {"opportunity_id": slow.opp}) for _ in range(2)))
+    both = await asyncio.gather(
+        *(call("explain_match", {"opportunity_id": slow.opp}) for _ in range(2))
+    )
     assert [failed for failed, _ in both] == [False, False] and len(slow.asked) == 1
 
 
@@ -720,8 +867,14 @@ async def test_a_failure_is_told_once_and_can_be_tried_again(call, db, slow):
     slow.says = "no JSON"
     slow.ready.set()
     failed, told = await call("explain_match", {"opportunity_id": slow.opp}, agent_bearer(USER))
-    assert (failed, answer(told)["status"], answer(told)["result"]["id"]) == (False, "without_ai", slow.opp)
-    assert (await call("explain_match", {"opportunity_id": slow.opp}))[0]  # may not read it: a plain refusal
+    assert (failed, answer(told)["status"], answer(told)["result"]["id"]) == (
+        False,
+        "without_ai",
+        slow.opp,
+    )
+    assert (await call("explain_match", {"opportunity_id": slow.opp}))[
+        0
+    ]  # may not read it: a plain refusal
     assert await rows(db, waiting.ToolCall) == []
     slow.says = QUOTED
     assert not (await call("explain_match", {"opportunity_id": slow.opp}))[0]
@@ -758,7 +911,9 @@ async def test_one_key_makes_one_record(call, db):
     assert not again[0] and both[0] == both[1] == again
     assert len(await rows(db, HuntCriteria)) == before + 1
     # another key or no key is another request, and a refusal is not kept
-    assert not (await call("create_saved_search", SEARCH, SETTINGS | {"Idempotency-Key": "run-1:call-2"}))[0]
+    assert not (
+        await call("create_saved_search", SEARCH, SETTINGS | {"Idempotency-Key": "run-1:call-2"})
+    )[0]
     assert not (await call("create_saved_search", SEARCH, SETTINGS))[0]
     assert len(await rows(db, HuntCriteria)) == before + 3
     kept = len(await rows(db, waiting.ToolCall))
@@ -800,16 +955,26 @@ async def add_many(db):
             )  # fmt: skip
             session.add(opening)
             await session.flush()
-            package = ApplicationPackage(opportunity_id=opening.id, seeker_id=mine, cover_letter=f"letter {n}")
+            package = ApplicationPackage(
+                opportunity_id=opening.id, seeker_id=mine, cover_letter=f"letter {n}"
+            )
             session.add(package)
             await session.flush()
             session.add_all(
                 [
-                    ApplicationSubmission(package_id=package.id, seeker_id=mine, channel="assisted", status="queued"),
+                    ApplicationSubmission(
+                        package_id=package.id, seeker_id=mine, channel="assisted", status="queued"
+                    ),
                     ApprovalCard(package_id=package.id, seeker_id=mine),
                     ActionLedger(seeker_id=mine, actor="user", action_type=f"a{n}", created_at=at),
-                    HuntRun(seeker_id=mine, run_type="on_demand", created_at=at - timedelta(days=2)),
-                    WeeklyReport(seeker_id=mine, week_end=date(2026, 1, 2) + timedelta(weeks=n), report={"n": n}),
+                    HuntRun(
+                        seeker_id=mine, run_type="on_demand", created_at=at - timedelta(days=2)
+                    ),
+                    WeeklyReport(
+                        seeker_id=mine,
+                        week_end=date(2026, 1, 2) + timedelta(weeks=n),
+                        report={"n": n},
+                    ),
                     HuntCriteria(seeker_id=mine, name=f"s{n}", target_roles=["x"], is_main=False),
                     SeekerRule(seeker_id=mine, kind="title_has", value=f"r{n}"),
                     BlockedEmployer(seeker_id=mine, employer_name=f"b{n}", normalized_name=f"b{n}"),
@@ -840,7 +1005,9 @@ async def test_a_long_list_says_what_it_shows_and_leads_to_the_rest(call, db):
             seen += [json.dumps(row, sort_keys=True) for row in said["result"]]
         assert len(set(seen)) == total, tool
         _, result = await call(tool, {"part": 9})
-        assert answer(result)["shown"] == {"list": f"0 of {total}"} and "more" not in answer(result), tool
+        assert answer(result)["shown"] == {"list": f"0 of {total}"} and "more" not in answer(
+            result
+        ), tool
 
 
 async def test_a_long_list_inside_an_answer_comes_in_parts_too(call, db):
@@ -852,7 +1019,10 @@ async def test_a_long_list_inside_an_answer_comes_in_parts_too(call, db):
 
 async def test_pages_with_a_cursor_say_how_many_there_are(call, db):
     await add_many(db)
-    for tool, key in (("list_jooya_applications", "applications"), ("list_jooya_opportunities", "opportunities")):
+    for tool, key in (
+        ("list_jooya_applications", "applications"),
+        ("list_jooya_opportunities", "opportunities"),
+    ):
         _, result = await call(tool, {"limit": 20})
         said = answer(result)
         assert (len(said[key]), said["total"], said["shown"]) == (20, 45, "20 of 45"), tool
@@ -876,10 +1046,27 @@ async def test_words_find_an_opening_in_every_spelling(call, db):
     for words in ("برنامه نویسی", "ابی", "کارشناس"):
         failed, said = await call("list_jooya_opportunities", {"q": words}, agent_bearer(USER))
         assert not failed
-        assert (answer(said)["total"], [o["opportunity_id"] for o in answer(said)["opportunities"]]) == (1, [str(rare)])
+        assert (
+            answer(said)["total"],
+            [o["opportunity_id"] for o in answer(said)["opportunities"]],
+        ) == (1, [str(rare)])
 
 
-OUTSIDE = ["", ".", "..", "../", "..%2f", "%2e%2e%2f", "a/b", "a\\b", "a?b", "a#b", "a b", "x/../../v1/me", "x\n"]
+OUTSIDE = [
+    "",
+    ".",
+    "..",
+    "../",
+    "..%2f",
+    "%2e%2e%2f",
+    "a/b",
+    "a\\b",
+    "a?b",
+    "a#b",
+    "a b",
+    "x/../../v1/me",
+    "x\n",
+]
 
 
 async def test_no_id_leads_a_tool_to_another_address(call, db, monkeypatch):
@@ -892,14 +1079,18 @@ async def test_no_id_leads_a_tool_to_another_address(call, db, monkeypatch):
     monkeypatch.setattr(actions, "caller", seen)
     monkeypatch.setattr(actions.Runner, "ask", seen)
     known, said = endpoints(ROUTERS), actions.answers(ROUTERS)
-    with_ids = [(a, i) for a in ACTIONS if (i := actions.inputs_of(a, known[a.route], said[a.route])).path]
+    with_ids = [
+        (a, i) for a in ACTIONS if (i := actions.inputs_of(a, known[a.route], said[a.route])).path
+    ]
     assert len(with_ids) > 15
     for action, inputs in with_ids:
         names = [actions.NAMES.get(name, name) for name in inputs.path]
         for name in names:
             for value in OUTSIDE:
                 with pytest.raises(ToolError, match=f"invalid-field: {name} "):
-                    await actions.run(action, inputs, None, None, dict.fromkeys(names, "opp_1") | {name: value})
+                    await actions.run(
+                        action, inputs, None, None, dict.fromkeys(names, "opp_1") | {name: value}
+                    )
     assert not reached
     failed, result = await call("get_opportunity", {"opportunity_id": "x/../../me"})
     assert failed and "opportunity_id" in result["content"][0]["text"] and not reached

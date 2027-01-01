@@ -33,22 +33,35 @@ import httpx
 from fastapi import APIRouter, FastAPI
 from fastapi.params import Depends, Path, Query
 from fastapi.routing import APIRoute
+from jooya_agent.models.opportunity import Opportunity
+from jooya_apply.models.approval_card import ApprovalCard
+from jooya_apply.models.package import ApplicationPackage
+from jooya_apply.models.submission import ApplicationSubmission
 from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
 from py_common.core_auth import Principal
 from py_common.core_client import CoreError, path_id
+from py_common.db.session import session_scope
 from py_common.mcp_auth import caller
 from py_common.money import PAY, in_words, rials, whole_digits
 from py_common.waiting import WORKING, in_time, key_of
-from pydantic import BaseModel, BeforeValidator, Field, create_model
+from pydantic import BaseModel, BeforeValidator, Field, ValidationError, create_model
 from pydantic.fields import FieldInfo
 from pydantic_core import to_jsonable_python
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
+
+from jooya_api.models.seeker import Seeker
+from jooya_api.routes.opportunities import PreparedOpportunityResponse
 
 Kind = Literal["read", "write", "person"]
 ROWS = 20  # what one answer lists
 LONG = 3000  # letters of one text
 Part = Annotated[
-    int, Field(ge=1, le=500, description=f"Long lists come {ROWS} rows at a time: 2 gives rows 21 to 40.")
+    int,
+    Field(
+        ge=1, le=500, description=f"Long lists come {ROWS} rows at a time: 2 gives rows 21 to 40."
+    ),
 ]
 # the names a model sees for the ids in the addresses
 NAMES = {
@@ -84,13 +97,17 @@ class Action:
     merge: bool = False  # the route replaces the whole thing; what is not named stays as it was
     omit: Tuple[str, ...] = ()
     look: str = ""  # ``person``: read first, so that a wrong id is noticed
-    compare: bool = False  # ``person``: say of each of ``fills`` what it is now and what would change
+    compare: bool = (
+        False  # ``person``: say of each of ``fills`` what it is now and what would change
+    )
     also: Tuple[str, ...] = ()  # other routes the same action stands for
     fills: Dict[str, Any] = field(default_factory=dict)  # ``person``: what the page takes over
     new_only: bool = False
     slow: bool = False  # waits for a model, which can take longer than Core waits for a tool
     saved: str = ""  # ``slow``: what is stored already while the model works
-    without_ai: str = ""  # ``slow``: read when no model answers, so that the person gets what there is
+    without_ai: str = (
+        ""  # ``slow``: read when no model answers, so that the person gets what there is
+    )
 
 
 Toman = Annotated[Optional[int], BeforeValidator(whole_digits)]
@@ -100,7 +117,9 @@ class SpokenRule(BaseModel):
     """A rule as an assistant says it: the pay is a number of its own, in toman."""
 
     kind: str = Field(description="no_pay, pay_below, title_has, text_has, company, city or mode")
-    value: str = Field(default="", max_length=120, description="Not for pay_below: that needs pay_toman.")
+    value: str = Field(
+        default="", max_length=120, description="Not for pay_below: that needs pay_toman."
+    )
     pay_toman: Toman = Field(default=None, description=PAY)
 
 
@@ -118,221 +137,385 @@ LINK = "They do it on the page; this tool gives the link."
 ACTIONS: List[Action] = [
     # openings
     Action(
-        "get_opportunity", "read", "GET /v1/opportunities/{opp_id}", O_READ,
+        "get_opportunity",
+        "read",
+        "GET /v1/opportunities/{opp_id}",
+        O_READ,
         "Show one job opening: pay, requirements, and why it fits or does not fit the person.",
         OPENING,
     ),
     Action(
-        "get_company_facts", "read", "GET /v1/opportunities/{opp_id}/surroundings", O_READ,
+        "get_company_facts",
+        "read",
+        "GET /v1/opportunities/{opp_id}/surroundings",
+        O_READ,
         "Show what Resana knows about the company and the pay for a job, and where to practise the "
         "interview.",
         OPENING,
     ),
     Action(
-        "search_jobs_now", "write", "POST /v1/opportunities/hunt", O_WRITE,
+        "search_jobs_now",
+        "write",
+        "POST /v1/opportunities/hunt",
+        O_WRITE,
         "Find new jobs now. Runs a saved search over Resana's openings and keeps the matches.",
-        "/opportunities", row_page=OPENING.replace("opportunity_id", "id"),
+        "/opportunities",
+        row_page=OPENING.replace("opportunity_id", "id"),
         undo="undo_job_search with the newest id from list_job_searches",
     ),
     Action(
-        "check_job_posting", "write", "POST /v1/opportunities/evaluate-external", O_WRITE,
+        "check_job_posting",
+        "write",
+        "POST /v1/opportunities/evaluate-external",
+        O_WRITE,
         "Check a job posting from another site or a channel. Give its address or its text; it says how "
         "well the job fits and keeps it with the openings.",
-        "/opportunities", omit=("platform", "channel_source", "message_id"), undo="dismiss_opportunity",
+        "/opportunities",
+        omit=("platform", "channel_source", "message_id"),
+        undo="dismiss_opportunity",
     ),
     Action(
-        "explain_match", "write", "POST /v1/opportunities/{opp_id}/read", O_WRITE,
+        "explain_match",
+        "write",
+        "POST /v1/opportunities/{opp_id}/read",
+        O_WRITE,
         "Explain a match with AI. It quotes the posting's own words for and against the job.",
-        OPENING, undo="Nothing to undo: only the quotes on the page changed",
-        slow=True, without_ai="/v1/opportunities/{opp_id}",
+        OPENING,
+        undo="Nothing to undo: only the quotes on the page changed",
+        slow=True,
+        without_ai="/v1/opportunities/{opp_id}",
     ),
     Action(
-        "save_opportunity", "write", "POST /v1/opportunities/{opp_id}/save", O_WRITE,
-        "Save a job opening for later.", OPENING, undo="dismiss_opportunity",
+        "save_opportunity",
+        "write",
+        "POST /v1/opportunities/{opp_id}/save",
+        O_WRITE,
+        "Save a job opening for later.",
+        OPENING,
+        undo="dismiss_opportunity",
         also=("POST /v1/opportunities/several",),
     ),
     Action(
-        "dismiss_opportunity", "write", "POST /v1/opportunities/{opp_id}/dismiss", O_WRITE,
+        "dismiss_opportunity",
+        "write",
+        "POST /v1/opportunities/{opp_id}/dismiss",
+        O_WRITE,
         "Dismiss a job opening the person does not want. A reason such as low_salary or not_interested "
         "helps.",
-        OPENING, undo="save_opportunity",
+        OPENING,
+        undo="save_opportunity",
     ),
     Action(
-        "prepare_application", "write", "POST /v1/opportunities/{opp_id}/prepare", A_WRITE,
-        "Prepare an application for a job. Writes the letter and puts it up for approval; nothing is sent.",
-        "/approvals", undo="the person rejects it, see approve_or_reject_application",
+        "prepare_application",
+        "write",
+        "POST /v1/opportunities/{opp_id}/prepare",
+        A_WRITE,
+        "Draft a job application using the opportunity_id. Leaves the letter for the person's review. "
+        "Nothing is sent. با شناسهٔ فرصت شغلی، پیش‌نویس درخواست همکاری را برای بررسی کارجو آماده "
+        "می‌کند و چیزی نمی‌فرستد.",
+        "/approvals",
+        undo="the person rejects it, see approve_or_reject_application",
         also=("POST /v1/packages/prepare",),
     ),
     # searches that ran
     Action(
-        "list_job_searches", "read", "GET /v1/opportunities/hunts", O_READ,
+        "list_job_searches",
+        "read",
+        "GET /v1/opportunities/hunts",
+        O_READ,
         "List the job searches that ran, with what each looked at, left out and found.",
-        "/opportunities", row_page=JOB_SEARCH.replace("job_search_id", "id"),
+        "/opportunities",
+        row_page=JOB_SEARCH.replace("job_search_id", "id"),
     ),
     Action(
-        "get_job_search", "read", "GET /v1/opportunities/hunts/{run_id}", O_READ,
-        "Show one job search that ran: every step and the openings it brought.", JOB_SEARCH,
+        "get_job_search",
+        "read",
+        "GET /v1/opportunities/hunts/{run_id}",
+        O_READ,
+        "Show one job search that ran: every step and the openings it brought.",
+        JOB_SEARCH,
     ),
     Action(
-        "list_overnight_openings", "read", "GET /v1/opportunities/overnight", O_READ,
+        "list_overnight_openings",
+        "read",
+        "GET /v1/opportunities/overnight",
+        O_READ,
         "Show the jobs the scheduled searches found while the person was away, best first.",
         "/opportunities/overnight",
     ),
     Action(
-        "stop_job_search", "write", "POST /v1/opportunities/hunts/{run_id}/stop", O_WRITE,
-        "Stop a job search that is still working. What it found stays.", JOB_SEARCH,
+        "stop_job_search",
+        "write",
+        "POST /v1/opportunities/hunts/{run_id}/stop",
+        O_WRITE,
+        "Stop a job search that is still working. What it found stays.",
+        JOB_SEARCH,
         undo="search_jobs_now starts a new one",
     ),
     Action(
-        "undo_job_search", "write", "POST /v1/opportunities/hunts/{run_id}/undo", O_WRITE,
+        "undo_job_search",
+        "write",
+        "POST /v1/opportunities/hunts/{run_id}/undo",
+        O_WRITE,
         "Undo a job search. Hides the openings it brought that the person has not decided on.",
-        JOB_SEARCH, undo="search_jobs_now finds them again",
+        JOB_SEARCH,
+        undo="search_jobs_now finds them again",
     ),
     # applications that wait for a yes
     Action(
-        "list_waiting_approvals", "read", "GET /v1/approvals/pending", WAITING,
-        "List the applications and follow-ups that wait for the person's approval.", "/approvals",
+        "list_waiting_approvals",
+        "read",
+        "GET /v1/approvals/pending",
+        WAITING,
+        "List the applications and follow-ups that wait for the person's approval.",
+        "/approvals",
         row_page=APPROVAL.replace("approval_id", "id"),
     ),
     Action(
-        "get_waiting_approval", "read", "GET /v1/approvals/{card_id}/summary", WAITING,
-        "Show one waiting application: the employer, the whole letter and what is shared.", APPROVAL,
+        "get_waiting_approval",
+        "read",
+        "GET /v1/approvals/{card_id}/summary",
+        WAITING,
+        "Show one waiting application: the employer, the whole letter and what is shared.",
+        APPROVAL,
     ),
     Action(
-        "suggest_letter", "write", "POST /v1/approvals/{card_id}/draft", A_WRITE,
-        "Suggest another cover letter with AI for a waiting application. Nothing is saved; change_letter "
-        "saves it.",
-        APPROVAL, undo="Nothing to undo: nothing was saved",
-        slow=True, without_ai="/v1/approvals/{card_id}/summary",
+        "suggest_letter",
+        "write",
+        "POST /v1/approvals/{card_id}/draft",
+        A_WRITE,
+        "Use the approval_id of an application already awaiting review to suggest a replacement "
+        "letter with AI. Nothing is saved. Use change_letter to save the new wording.",
+        APPROVAL,
+        undo="Nothing to undo: nothing was saved",
+        slow=True,
+        without_ai="/v1/approvals/{card_id}/summary",
     ),
     Action(
-        "change_letter", "write", "PUT /v1/approvals/{card_id}/letter", A_WRITE,
+        "change_letter",
+        "write",
+        "PUT /v1/approvals/{card_id}/letter",
+        A_WRITE,
         "Change the cover letter of a waiting application: edit, shorten or rewrite it. It may only say "
         "what the person has said about themselves.",
-        APPROVAL, undo="change_letter with the text in result.before",
+        APPROVAL,
+        undo="change_letter with the text in result.before",
     ),
     Action(
-        "add_employer_questions", "write", "POST /v1/approvals/{card_id}/answers", A_WRITE,
+        "add_employer_questions",
+        "write",
+        "POST /v1/approvals/{card_id}/answers",
+        A_WRITE,
         "Add the questions of the employer's form to a waiting application and suggest answers. The "
         "person approves each answer on the page.",
-        APPROVAL, undo="remove_employer_question",
-        slow=True, saved="The questions are on the page already; only the suggested answers are being prepared.",
+        APPROVAL,
+        undo="remove_employer_question",
+        slow=True,
+        saved="The questions are on the page already; only the suggested answers are being prepared.",
     ),
     Action(
-        "remove_employer_question", "write",
-        "DELETE /v1/approvals/{card_id}/answers/{answer_id}", A_WRITE,
-        "Remove a question of the employer's form from a waiting application.", APPROVAL,
+        "remove_employer_question",
+        "write",
+        "DELETE /v1/approvals/{card_id}/answers/{answer_id}",
+        A_WRITE,
+        "Remove a question of the employer's form from a waiting application.",
+        APPROVAL,
         undo="add_employer_questions",
     ),
     Action(
-        "approve_or_reject_application", "person", "POST /v1/approvals/{card_id}/decision", WAITING,
-        f"Approve, send or reject a waiting application or follow-up. {LINK}", APPROVAL,
+        "approve_or_reject_application",
+        "person",
+        "POST /v1/approvals/{card_id}/decision",
+        WAITING,
+        f"Approve, send or reject a waiting application or follow-up. {LINK}",
+        APPROVAL,
         look="/v1/approvals/{card_id}/summary",
     ),
     # applications
     Action(
-        "get_application", "read", "GET /v1/submissions/{submission_id}/package", A_READ,
+        "get_application",
+        "read",
+        "GET /v1/submissions/{submission_id}/package",
+        A_READ,
         "Show one application: its status, letter, answers, résumé and the employer's next step.",
         APPLICATION,
     ),
     Action(
-        "cancel_application", "write", "POST /v1/submissions/{submission_id}/veto-cancel", CONTROL,
+        "cancel_application",
+        "write",
+        "POST /v1/submissions/{submission_id}/veto-cancel",
+        CONTROL,
         "Cancel an approved application that has not gone out yet, while its cancel window is open.",
-        APPLICATION, undo="prepare_application writes a new one",
+        APPLICATION,
+        undo="prepare_application writes a new one",
     ),
     Action(
-        "write_follow_up", "write", "POST /v1/submissions/{submission_id}/followup", A_WRITE,
+        "write_follow_up",
+        "write",
+        "POST /v1/submissions/{submission_id}/followup",
+        A_WRITE,
         "Write a follow-up message for an application without an answer. It waits for approval, and the "
         "person sends it.",
-        APPLICATION, undo="the person rejects it, see approve_or_reject_application",
+        APPLICATION,
+        undo="the person rejects it, see approve_or_reject_application",
     ),
     Action(
-        "mark_application_sent", "person", "POST /v1/submissions/{submission_id}/mark-sent", A_READ,
-        f"Record that the person sent an application or a follow-up themselves. {LINK}", APPLICATION,
+        "mark_application_sent",
+        "person",
+        "POST /v1/submissions/{submission_id}/mark-sent",
+        A_READ,
+        f"Record that the person sent an application or a follow-up themselves. {LINK}",
+        APPLICATION,
         look="/v1/submissions/{submission_id}/package",
         also=("POST /v1/submissions/{submission_id}/followup/mark-sent",),
     ),
     Action(
-        "compare_job_offer", "person", "POST /v1/submissions/{submission_id}/offer-handover", A_READ,
-        f"Compare a job offer in Separ. {LINK}", APPLICATION,
+        "compare_job_offer",
+        "person",
+        "POST /v1/submissions/{submission_id}/offer-handover",
+        A_READ,
+        f"Compare a job offer in Separ. {LINK}",
+        APPLICATION,
         look="/v1/submissions/{submission_id}/package",
     ),
     # saved searches and rules
     Action(
-        "list_saved_searches", "read", "GET /v1/searches", S_READ,
-        "List the saved searches with the roles, cities, pay, days and hour of each.", SEARCHES,
+        "list_saved_searches",
+        "read",
+        "GET /v1/searches",
+        S_READ,
+        "List the saved searches with the roles, cities, pay, days and hour of each.",
+        SEARCHES,
     ),
     Action(
-        "create_saved_search", "write", "POST /v1/searches", S_WRITE,
-        "Create a saved search. It runs on chosen days at an hour in Tehran time.", SEARCHES,
+        "create_saved_search",
+        "write",
+        "POST /v1/searches",
+        S_WRITE,
+        "Create a saved search. It runs on chosen days at an hour in Tehran time.",
+        SEARCHES,
         undo="delete_saved_search",
     ),
     Action(
-        "update_saved_search", "write", "PUT /v1/searches/{search_id}", S_WRITE,
+        "update_saved_search",
+        "write",
+        "PUT /v1/searches/{search_id}",
+        S_WRITE,
         "Change a saved search: roles, cities, pay, days, hour or daily limit, or switch it off or on. "
         "What is not named stays as it is.",
-        SEARCHES, before="/v1/searches", merge=True,
-        undo="update_saved_search with the values in 'before'", also=("PUT /v1/seekers/me/criteria",),
+        SEARCHES,
+        before="/v1/searches",
+        merge=True,
+        undo="update_saved_search with the values in 'before'",
+        also=("PUT /v1/seekers/me/criteria",),
     ),
     Action(
-        "delete_saved_search", "write", "DELETE /v1/searches/{search_id}", S_WRITE,
-        "Delete a saved search. What it found stays.", SEARCHES, before="/v1/searches",
+        "delete_saved_search",
+        "write",
+        "DELETE /v1/searches/{search_id}",
+        S_WRITE,
+        "Delete a saved search. What it found stays.",
+        SEARCHES,
+        before="/v1/searches",
         undo="create_saved_search with the values in 'before'",
     ),
     Action(
-        "try_saved_search", "read", "POST /v1/searches/trial", S_WRITE,
-        "Try a search on last week's jobs before saving it. Nothing is saved.", SEARCHES,
+        "try_saved_search",
+        "read",
+        "POST /v1/searches/trial",
+        S_WRITE,
+        "Try a search on last week's jobs before saving it. Nothing is saved.",
+        SEARCHES,
     ),
     Action(
-        "list_rules", "read", "GET /v1/rules", S_READ,
-        "List the rules for jobs Jooya leaves out, and the rules it proposes.", RULES,
+        "list_rules",
+        "read",
+        "GET /v1/rules",
+        S_READ,
+        "List the rules for jobs Jooya leaves out, and the rules it proposes.",
+        RULES,
     ),
     Action(
-        "create_rule", "write", "POST /v1/rules", S_WRITE,
+        "create_rule",
+        "write",
+        "POST /v1/rules",
+        S_WRITE,
         "Create a rule that leaves out jobs: no pay named, pay below an amount, a word in the title or "
         "text, a company, a city or a work mode.",
-        RULES, undo="delete_rule",
+        RULES,
+        undo="delete_rule",
     ),
     Action(
-        "update_rule", "write", "PUT /v1/rules/{rule_id}", S_WRITE,
-        "Change a rule's value, switch it off or on, or accept a proposed rule.", RULES,
-        before="/v1/rules", undo="update_rule with the values in 'before'",
+        "update_rule",
+        "write",
+        "PUT /v1/rules/{rule_id}",
+        S_WRITE,
+        "Change a rule's value, switch it off or on, or accept a proposed rule.",
+        RULES,
+        before="/v1/rules",
+        undo="update_rule with the values in 'before'",
     ),
     Action(
-        "delete_rule", "write", "DELETE /v1/rules/{rule_id}", S_WRITE,
-        "Delete a rule or decline a proposed one.", RULES, before="/v1/rules",
+        "delete_rule",
+        "write",
+        "DELETE /v1/rules/{rule_id}",
+        S_WRITE,
+        "Delete a rule or decline a proposed one.",
+        RULES,
+        before="/v1/rules",
         undo="create_rule with the values in 'before'",
     ),
     Action(
-        "try_rule", "read", "POST /v1/rules/trial", S_WRITE,
-        "Try a rule on last week's jobs: which ones it would leave out. Nothing is saved.", RULES,
+        "try_rule",
+        "read",
+        "POST /v1/rules/trial",
+        S_WRITE,
+        "Try a rule on last week's jobs: which ones it would leave out. Nothing is saved.",
+        RULES,
     ),
     # the person
     Action(
-        "get_my_profile", "read", "GET /v1/seekers/me", S_READ,
+        "get_my_profile",
+        "read",
+        "GET /v1/seekers/me",
+        S_READ,
         "Show the person's settings: main search, blocked employers and what Jooya may do alone.",
         "/settings",
     ),
     Action(
-        "get_my_limits", "read", "GET /v1/me", S_READ,
+        "get_my_limits",
+        "read",
+        "GET /v1/me",
+        S_READ,
         "Show how many applications went out today and this month, and the limits.",
         "/settings/permission",
     ),
     Action(
-        "set_up_jooya", "write", "POST /v1/seekers/onboard", S_WRITE,
+        "set_up_jooya",
+        "write",
+        "POST /v1/seekers/onboard",
+        S_WRITE,
         "Set up Jooya for a new person: job titles, skills, cities and pay they look for, and employers "
         "to block.",
-        "/settings", omit=("autonomy_level", "daily_cap", "primary_channel"), new_only=True,
+        "/settings",
+        omit=("autonomy_level", "daily_cap", "primary_channel"),
+        new_only=True,
         undo="everything can be changed under Settings",
     ),
     Action(
-        "list_facts", "read", "GET /v1/seekers/me/facts", S_READ,
+        "list_facts",
+        "read",
+        "GET /v1/seekers/me/facts",
+        S_READ,
         "List what the person has said about themselves for letters: skills, experience, projects and "
         "education.",
         "/settings/facts",
     ),
     Action(
-        "add_fact", "person", "POST /v1/seekers/me/facts", S_READ,
+        "add_fact",
+        "person",
+        "POST /v1/seekers/me/facts",
+        S_READ,
         f"Add a skill, experience, project or education about the person, for letters. {LINK}",
         "/settings/facts",
         fills={
@@ -341,29 +524,46 @@ ACTIONS: List[Action] = [
         },
     ),
     Action(
-        "delete_fact", "person", "DELETE /v1/seekers/me/facts/{fact_id}", S_READ,
+        "delete_fact",
+        "person",
+        "DELETE /v1/seekers/me/facts/{fact_id}",
+        S_READ,
         f"Delete a skill or experience the person no longer wants in letters. {LINK}",
         "/settings/facts",
     ),
     Action(
-        "list_blocked_employers", "read", "GET /v1/seekers/me/blocked-employers", S_READ,
-        "List the employers the person has blocked.", "/settings/employers",
+        "list_blocked_employers",
+        "read",
+        "GET /v1/seekers/me/blocked-employers",
+        S_READ,
+        "List the employers the person has blocked.",
+        "/settings/employers",
     ),
     Action(
-        "block_employer", "write", "POST /v1/seekers/me/blocked-employers", S_WRITE,
+        "block_employer",
+        "write",
+        "POST /v1/seekers/me/blocked-employers",
+        S_WRITE,
         "Block an employer, such as the current one. Waiting applications to them are cancelled.",
-        "/settings/employers", omit=("core_company_id",),
+        "/settings/employers",
+        omit=("core_company_id",),
         undo="the person removes the block, see unblock_employer",
     ),
     Action(
-        "unblock_employer", "person", "DELETE /v1/seekers/me/blocked-employers/{employer_id}", S_READ,
-        f"Unblock an employer. {LINK}", "/settings/employers",
+        "unblock_employer",
+        "person",
+        "DELETE /v1/seekers/me/blocked-employers/{employer_id}",
+        S_READ,
+        f"Unblock an employer. {LINK}",
+        "/settings/employers",
     ),
     Action(
-        "change_permission", "person", "PUT /v1/seekers/me/autonomy", S_READ,
+        "change_permission",
+        "person",
+        "PUT /v1/seekers/me/autonomy",
+        S_READ,
         "Change what Jooya may prepare alone, the daily limit of applications and the follow-up days. Name "
-        "only what changes; the rest stays as it is, and the answer says what that is. "
-        + LINK,
+        "only what changes; the rest stays as it is, and the answer says what that is. " + LINK,
         "/settings/permission",
         fills={
             "autonomy_level": Optional[Literal["act_with_approval", "autonomous_within_limits"]],
@@ -374,50 +574,89 @@ ACTIONS: List[Action] = [
         compare=True,
     ),
     Action(
-        "get_my_resume", "read", "GET /v1/resume", S_READ,
+        "get_my_resume",
+        "read",
+        "GET /v1/resume",
+        S_READ,
         "Show which résumé file Jooya keeps for the person and when it came. The page downloads it.",
         "/settings/facts",
         also=("GET /v1/resume/file", "GET /v1/submissions/{submission_id}/resume"),
     ),
     Action(
-        "delete_my_resume", "person", "DELETE /v1/resume", S_READ,
-        f"Delete the résumé file Jooya keeps. {LINK}", "/settings/facts",
+        "delete_my_resume",
+        "person",
+        "DELETE /v1/resume",
+        S_READ,
+        f"Delete the résumé file Jooya keeps. {LINK}",
+        "/settings/facts",
     ),
     # overview
     Action(
-        "get_jooya_status", "read", "GET /v1/emergency/status", A_READ,
-        "Say whether Jooya is working or paused, and how much waits to be sent or approved.", "/today",
+        "get_jooya_status",
+        "read",
+        "GET /v1/emergency/status",
+        A_READ,
+        "Say whether Jooya is working or paused, and how much waits to be sent or approved.",
+        "/today",
     ),
     Action(
-        "resume_jooya", "person", "POST /v1/emergency/resume", A_READ,
-        f"Resume Jooya after a pause. {LINK}", "/today", look="/v1/emergency/status",
+        "resume_jooya",
+        "person",
+        "POST /v1/emergency/resume",
+        A_READ,
+        f"Resume Jooya after a pause. {LINK}",
+        "/today",
+        look="/v1/emergency/status",
     ),
     Action(
-        "list_next_steps", "read", "GET /v1/advice", A_READ,
+        "list_next_steps",
+        "read",
+        "GET /v1/advice",
+        A_READ,
         "Say what the person should do next in the job search, and why: the four most pressing. hide_next_step "
-        "makes room for the next.", "/today",
+        "makes room for the next.",
+        "/today",
     ),
     Action(
-        "hide_next_step", "write", "POST /v1/advice/hide", S_WRITE,
-        "Hide a next step the person does not find useful.", "/today",
+        "hide_next_step",
+        "write",
+        "POST /v1/advice/hide",
+        S_WRITE,
+        "Hide a next step the person does not find useful.",
+        "/today",
         undo="not possible; a new reason brings a new step",
     ),
     Action(
-        "list_weekly_reports", "read", "GET /v1/reports/weekly", A_READ,
+        "list_weekly_reports",
+        "read",
+        "GET /v1/reports/weekly",
+        A_READ,
         "Show the weekly reports: searches, applications, answers and interviews of each week.",
         "/reports",
     ),
     Action(
-        "list_activity", "read", "GET /v1/activity", A_READ,
-        "Show the activity log: what Jooya, an assistant or the person did, and when.", "/account",
+        "list_activity",
+        "read",
+        "GET /v1/activity",
+        A_READ,
+        "Show the activity log: what Jooya, an assistant or the person did, and when.",
+        "/account",
     ),
     Action(
-        "export_my_data", "person", "GET /v1/me/export", S_READ,
-        f"Export everything Jooya keeps about the person. {LINK}", "/account",
+        "export_my_data",
+        "person",
+        "GET /v1/me/export",
+        S_READ,
+        f"Export everything Jooya keeps about the person. {LINK}",
+        "/account",
     ),
     Action(
-        "delete_my_data", "person", "DELETE /v1/me", S_READ,
-        f"Delete everything Jooya keeps about the person, for good. {LINK}", "/account",
+        "delete_my_data",
+        "person",
+        "DELETE /v1/me",
+        S_READ,
+        f"Delete everything Jooya keeps about the person, for good. {LINK}",
+        "/account",
     ),
 ]
 
@@ -530,7 +769,9 @@ def _has_list(model: Any, seen: Optional[Set[Any]] = None) -> bool:
         return False
     seen.add(model)
     fields = getattr(model, "model_fields", {})
-    return any(_has_list(m, seen) for m in (*get_args(model), *(f.annotation for f in fields.values())))
+    return any(
+        _has_list(m, seen) for m in (*get_args(model), *(f.annotation for f in fields.values()))
+    )
 
 
 def inputs_of(action: Action, endpoint: Callable[..., Any], answer: Any) -> Inputs:
@@ -580,7 +821,9 @@ def inputs_of(action: Action, endpoint: Callable[..., Any], answer: Any) -> Inpu
         optional = type(None) in getattr(plain, "__args__", ())
         made.append(_parameter(name, _info(kind, None if optional else ...)))
     if action.merge:
-        clear = _info(Annotated[List[str], Field(max_length=10, description="Fields to empty.")], [])
+        clear = _info(
+            Annotated[List[str], Field(max_length=10, description="Fields to empty.")], []
+        )
         made.append(_parameter("clear", clear))
     if parts:
         made.append(_parameter("part", _info(Part, 1)))
@@ -590,7 +833,12 @@ def inputs_of(action: Action, endpoint: Callable[..., Any], answer: Any) -> Inpu
 # --- one call ----------------------------------------------------------------
 
 
-MONTHLY = {"min_salary", "salary_floor", "salary_max", "monthly_gross_irr"}  # rials in every answer of the API
+MONTHLY = {
+    "min_salary",
+    "salary_floor",
+    "salary_max",
+    "monthly_gross_irr",
+}  # rials in every answer of the API
 
 
 def _pay_in(row: Dict[str, Any]) -> Dict[str, str]:
@@ -663,7 +911,9 @@ class View:
     def _say(self, name: str, size: int, count: int, total: int) -> None:
         first = (self._part - 1) * size
         if total > size or self._part > 1:
-            self.cuts[name] = f"{first + 1}-{first + count} of {total}" if count else f"0 of {total}"
+            self.cuts[name] = (
+                f"{first + 1}-{first + count} of {total}" if count else f"0 of {total}"
+            )
         self.more = self.more or first + count < total and count > 0
 
 
@@ -683,7 +933,9 @@ def refusal(status: int, said_back: Any) -> ToolError:
     return ToolError(f"{code}: {said}{f' {wrong}.' if wrong else ''}")
 
 
-def pay_in_rials(body: Dict[str, Any], values: Dict[str, Any], before: Optional[Dict[str, Any]], page: str) -> None:
+def pay_in_rials(
+    body: Dict[str, Any], values: Dict[str, Any], before: Optional[Dict[str, Any]], page: str
+) -> None:
     """The toman an assistant sent, as the rials the route expects. ``body`` is changed in place."""
     try:
         if (salary := values.get("min_salary_toman")) is not None:
@@ -698,7 +950,9 @@ def pay_in_rials(body: Dict[str, Any], values: Dict[str, Any], before: Optional[
         elif rule and kind == "pay_below" and rule["value"]:
             raise ValueError(f"pay-missing: nothing changed. Send the pay as pay_toman. {PAY}")
         elif rule and pay is not None and kind:
-            raise ValueError("invalid-field: pay_toman belongs to the rule pay_below. Nothing changed.")
+            raise ValueError(
+                "invalid-field: pay_toman belongs to the rule pay_below. Nothing changed."
+            )
     except ValueError as exc:
         raise ToolError(str(exc)) from exc
 
@@ -711,7 +965,9 @@ class Runner:
         given = request.headers if request is not None else {}
         self._app = app
         self._headers = {k: given[k] for k in ("authorization", "x-resana-org") if given.get(k)}
-        self.total: Optional[int] = None  # of the last answer, when the route sent one page of a longer list
+        self.total: Optional[int] = (
+            None  # of the last answer, when the route sent one page of a longer list
+        )
 
     async def __call__(self, method: str, address: str, **sent: Any) -> Any:
         status, answer = await self.ask(method, address, **sent)
@@ -752,7 +1008,9 @@ def in_address(name: str, value: Any) -> str:
     try:
         return path_id(name, value)
     except CoreError as exc:
-        raise ToolError(f"invalid-field: {name} is not an id. Nothing changed. Read the id from a list first.") from exc
+        raise ToolError(
+            f"invalid-field: {name} is not an id. Nothing changed. Read the id from a list first."
+        ) from exc
 
 
 async def authorized(ctx: Context, *, action: Action, page: Optional[str] = None) -> Principal:
@@ -776,11 +1034,93 @@ async def authorized(ctx: Context, *, action: Action, page: Optional[str] = None
         ) from exc
 
 
+async def _application_state(
+    user_id: str, opportunity_id: str, result: Any
+) -> Optional[Dict[str, Any]]:
+    """The prepare route can reuse a card. Its opportunity status alone cannot prove delivery."""
+    if not isinstance(result, dict) or any(
+        result.get(key) for key in ("cut", "truncated", "partial", "error")
+    ):
+        return None
+    try:
+        prepared = PreparedOpportunityResponse.model_validate(result)
+    except ValidationError:
+        return None
+    if str(prepared.id) != opportunity_id or prepared.status != "preparing":
+        return None
+    query = (
+        select(
+            Opportunity.status.label("opening"),
+            ApplicationPackage.status.label("package"),
+            ApprovalCard.decision,
+            ApprovalCard.decided_at,
+            ApprovalCard.decided_by,
+            ApplicationSubmission.status,
+            ApplicationSubmission.approved_at,
+            ApplicationSubmission.submitted_at,
+            ApplicationSubmission.external_id,
+            ApplicationSubmission.grant_id,
+        )
+        .select_from(ApprovalCard)
+        .join(ApplicationPackage, ApplicationPackage.id == ApprovalCard.package_id)
+        .join(ApplicationSubmission, ApplicationSubmission.id == ApprovalCard.submission_id)
+        .join(Opportunity, Opportunity.id == ApplicationPackage.opportunity_id)
+        .join(Seeker, Seeker.id == Opportunity.seeker_id)
+        .where(
+            Seeker.user_id == user_id,
+            Seeker.id == prepared.seeker_id,
+            Opportunity.id == prepared.id,
+            ApprovalCard.id == prepared.approval_card_id,
+            ApprovalCard.kind == "application",
+            ApprovalCard.seeker_id == Seeker.id,
+            ApplicationPackage.id == prepared.package_id,
+            ApplicationPackage.seeker_id == Seeker.id,
+            ApplicationSubmission.package_id == ApplicationPackage.id,
+            ApplicationSubmission.seeker_id == Seeker.id,
+        )
+    )
+    try:
+        async with session_scope() as session:
+            row = (await session.execute(query)).one_or_none()
+    except SQLAlchemyError:
+        # The route already committed. A failed confirmation must not trigger another write.
+        return None
+    if row is None:
+        return None
+    waiting = (
+        row.opening == "preparing"
+        and row.package == "prepared"
+        and row.decision == "pending"
+        and row.decided_at is None
+        and row.decided_by is None
+        and row.status == "draft"
+        and row.approved_at is None
+        and row.submitted_at is None
+        and row.external_id is None
+        and row.grant_id is None
+    )
+    sent = (
+        row.package == "approved"
+        and row.decision == "approved"
+        and row.decided_at is not None
+        and row.decided_by == user_id
+        and row.status == "submitted"
+        and row.approved_at is not None
+        and row.submitted_at is not None
+    )
+    if not (waiting or sent):
+        return None
+    return {"status": row.status, "approval": row.decision, "sent": sent}
+
+
 async def run(
     action: Action, inputs: Inputs, app: FastAPI, ctx: Context, given: Dict[str, Any]
 ) -> Dict[str, Any]:
     values = to_jsonable_python(given)
-    ids = {name: in_address(NAMES.get(name, name), values[NAMES.get(name, name)]) for name in inputs.path}
+    ids = {
+        name: in_address(NAMES.get(name, name), values[NAMES.get(name, name)])
+        for name in inputs.path
+    }
     method, template = action.route.split(" ", 1)
     address = template.format(**ids)
     page = web(action.page.format(**{NAMES.get(k, k): v for k, v in ids.items()}))
@@ -803,12 +1143,16 @@ async def run(
         }
 
     if action.new_only and (await call("GET", "/v1/me"))["onboarded"]:
-        raise ToolError(f"already-set-up: Jooya knows this person. Change the settings: {web('/settings')}")
+        raise ToolError(
+            f"already-set-up: Jooya knows this person. Change the settings: {web('/settings')}"
+        )
     before: Optional[Dict[str, Any]] = None
     if action.before:
         rows = await call("GET", action.before)
         before = next((r for r in rows if str(r["id"]) in ids.values()), None)
-    body: Optional[Dict[str, Any]] = {k: values.get(k) for k in inputs.body} if inputs.body else None
+    body: Optional[Dict[str, Any]] = (
+        {k: values.get(k) for k in inputs.body} if inputs.body else None
+    )
     if body is not None:
         pay_in_rials(body, values, before, page)
     if action.merge and body is not None:
@@ -818,12 +1162,38 @@ async def run(
         if wrong := clear - (set(inputs.body) - inputs.needed):
             raise ToolError(f"invalid-field: these cannot be emptied: {', '.join(sorted(wrong))}")
         said = {k: v for k, v in body.items() if v is not None}
-        body = {k: v for k, v in ({k: before.get(k) for k in body} | said).items() if k not in clear}
+        body = {
+            k: v for k, v in ({k: before.get(k) for k in body} | said).items() if k not in clear
+        }
     query = {k: values[NAMES.get(k, k)] for k in inputs.query}
     query = {k: v for k, v in query.items() if v is not None}
     part = values["part"] if inputs.parts else 1
     if inputs.paged:
         query |= {"limit": ROWS, "offset": (part - 1) * ROWS}
+    if action.name == "prepare_application":
+        status, result = await call.ask(method, address, query=query, body=body)
+        if status >= 400:
+            raise refusal(status, result)
+        view = View()
+        visible = view.of(result)
+        application = None
+        if status == 200 and not view.cuts:
+            application = await _application_state(person.sub, ids["opp_id"], result)
+        if application is None:
+            return {
+                "status": "unconfirmed",
+                "page": page,
+                "message": "Check the application in Jooya before trying again. Its status is unclear.",
+            }
+        if application["sent"]:
+            return {"status": "submitted", "page": page, "application": application}
+        return {
+            "page": page,
+            "done": action.name,
+            "undo": action.undo,
+            "application": application,
+            "result": visible,
+        }
     if action.slow:
         status, result = await in_time(
             person.sub,
@@ -836,7 +1206,12 @@ async def run(
         if status == 503 and action.without_ai:
             status, there = await call.ask("GET", action.without_ai.format(**ids))
             if status < 400:
-                return {"status": "without_ai", "message": NO_MODEL, "page": page, "result": shown(there)}
+                return {
+                    "status": "without_ai",
+                    "message": NO_MODEL,
+                    "page": page,
+                    "result": shown(there),
+                }
             status = 503
         if status >= 400:
             raise refusal(status, result)
@@ -853,7 +1228,9 @@ async def run(
         if view.cuts:
             answer["shown"] = view.cuts
         if view.more:
-            answer["more"] = f"Call again with part {part + 1}." if inputs.parts else "The rest is on the page."
+            answer["more"] = (
+                f"Call again with part {part + 1}." if inputs.parts else "The rest is on the page."
+            )
     return answer
 
 
@@ -862,7 +1239,8 @@ def tools(app: FastAPI, routers: Iterable[APIRouter]) -> List[Callable[..., Any]
     routers = list(routers)
     known, said = endpoints(routers), answers(routers)
     return [
-        _tool(action, inputs_of(action, known[action.route], said[action.route]), app) for action in ACTIONS
+        _tool(action, inputs_of(action, known[action.route], said[action.route]), app)
+        for action in ACTIONS
     ]
 
 
