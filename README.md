@@ -22,7 +22,7 @@ Jooya helps you judge whether an opening fits and draft a letter from your exper
 </p>
 
 <p align="center">
-<a href="docs/guide/en/index.md">Start here</a> · <a href="docs/guide/en/features.md">Features</a> · <a href="docs/guide/en/agents.md">AI agents</a> · <a href="docs/guide/en/deployment.md#deploy-kubernetes">Kubernetes</a> · <a href="docs/guide/en/deployment.md#deploy-infrastructure">OpenTofu &amp; Terraform</a> · <a href="docs/guide/en/interfaces.md">API and MCP</a> · <a href="docs/explore.html">Interactive manual</a>
+<a href="docs/guide/en/index.md">Start here</a> · <a href="docs/guide/en/features.md">Features</a> · <a href="docs/guide/en/agents.md">AI agents</a> · <a href="docs/guide/en/deployment.md#deploy-kubernetes">Kubernetes</a> · <a href="docs/guide/en/deployment.md#deploy-infrastructure">OpenTofu &amp; Terraform</a> · <a href="docs/guide/en/interfaces.md">API and MCP</a> · <a href="docs/explore.html">Interactive manual (open from checkout)</a>
 </p>
 
 <p align="center">
@@ -48,7 +48,9 @@ Prepare a personal application and decide exactly when it leaves. A personal job
 
 Review a saved opening, compare the job description with a selected résumé and prepare a short application. Check the employer, recipient, document version and letter before making the final decision.
 
-![Jooya workspace in English](docs/images/workspace.png)
+**[Open Today to see the two application letters waiting for review.](docs/guide/en/features.md#topic-letter)**
+
+![Open Today to see the two application letters waiting for review.](docs/images/workspace.png)
 
 ### Follow the workflow
 
@@ -60,16 +62,16 @@ Review a saved opening, compare the job description with a selected résumé and
 | 2 | [Prepare and change a letter](docs/guide/en/features.md#topic-letter) | Read the rewrite against your original. Restore the previous text if it adds a claim. |
 | 3 | [Approve or reject](docs/guide/en/features.md#topic-approve) | Check the application receipt after a lost response before trying to submit again. |
 
-**[Compare openings by fit and required skills.](docs/guide/en/features.md)**
+**[Check the Platform Engineer fit score and see which skills match.](docs/guide/en/features.md#topic-hunt)**
 
-![Compare openings by fit and required skills.](docs/images/workflow.png)
+![Check the Platform Engineer fit score and see which skills match.](docs/images/workflow.png)
 
 > [!TIP]
 > **An application has a separate delivery status.** Review the address, attached résumé and letter together. When you decline a proposal, return to the application history. Only a separate delivery receipt establishes that an approved application reached the next step.
 
 The first-party assistant can read and update settings and prepare application changes within its granted rights. Inspect the employer, chosen résumé, letter and destination before a send. Check delivery independently.
 
-**[Review a letter and its supporting facts before sending it yourself.](docs/guide/en/features.md)**
+**[Review a letter and its supporting facts before sending it yourself.](docs/guide/en/features.md#topic-send-yourself)**
 
 ![Review a letter and its supporting facts before sending it yourself.](docs/images/detail.png)
 
@@ -77,7 +79,7 @@ The first-party assistant can read and update settings and prepare application c
 
 Set separate schedules and daily limits for different kinds of work. Block employers you want to leave out of the search. Before approving a letter, open the posting and check how the draft describes your experience.
 
-**[Compare schedules and daily limits across saved searches.](docs/guide/en/features.md)**
+**[Compare schedules and daily limits across saved searches.](docs/guide/en/features.md#topic-hunt)**
 
 ![Compare schedules and daily limits across saved searches.](docs/images/page.png)
 
@@ -124,9 +126,9 @@ sequenceDiagram
 > [!CAUTION]
 > Delivery can succeed while the page is still waiting for a response. Review the last attempt and its recipient before retrying a send.
 
-**[Review the employer list before you change who is eligible for outreach.](docs/guide/en/features.md)**
+**[In a separate example account, check which employers Jooya will skip.](docs/guide/en/features.md#topic-start)**
 
-![Review the employer list before you change who is eligible for outreach.](docs/images/context.png)
+![In a separate example account, check which employers Jooya will skip.](docs/images/context.png)
 
 ## System design
 
